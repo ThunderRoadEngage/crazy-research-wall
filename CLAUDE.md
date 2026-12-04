@@ -149,14 +149,15 @@ Requires Node 22 (`.nvmrc`), pnpm via Corepack (`corepack enable`), and Docker. 
 pnpm install
 pnpm db:up                    # docker compose --env-file .env -f docker/docker-compose.yml up -d --wait
 pnpm db:check                 # prints Neo4j and GDS versions (RETURN gds.version())
+pnpm migrate                  # apply packages/cypher/migrations/*.cypher in order (idempotent; records (:Migration) nodes)
 pnpm dev                      # API (127.0.0.1:3001) + web (127.0.0.1:5173); assumes Neo4j is up
 pnpm --filter api dev
 pnpm --filter web dev
-pnpm test
+pnpm test                     # unit tests only; no database needed
+pnpm test:int                 # integration tests; needs NEO4J_URI/USER/PASSWORD exported (skips if unset or unreachable)
 pnpm lint && pnpm typecheck
 pnpm db:down
 # Not yet implemented:
-pnpm migrate                  # apply packages/cypher/migrations/*.cypher in order (step 2)
 pnpm seed:atadero             # import seed/atadero/ (idempotent, case-scoped)
 ```
 
