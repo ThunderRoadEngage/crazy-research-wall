@@ -2,7 +2,7 @@
 
 Read this first. This is the standing brief for Claude Code and other agents working in this repo.
 
-The model below is the **current working summary**. Canonical Cypher (constraints, indexes, and the frozen property set) will live in `packages/cypher/migrations/` once it is checked in. If this file and a migration disagree, the migration wins — update this document and `docs/DECISIONS.md` rather than inventing a parallel schema. When the schema is ambiguous, **ask rather than guess**.
+The model below is the **current working summary**. Canonical Cypher (constraints, indexes, and the frozen property set) will live in `packages/cypher/migrations/` once it is checked in. If this file and a migration disagree, the migration wins — update this document and `docs/DECISIONS.md` rather than inventing a parallel schema. Closed design decisions are in `docs/DECISIONS.md`. When the schema is ambiguous, **ask rather than guess**.
 
 ## Purpose
 
@@ -34,16 +34,21 @@ Canonical Cypher will live in `packages/cypher/migrations/`. Property names here
 - **Status enum (working):** `suggested` | `confirmed` | `disputed` | `rejected`. AI and analytics output starts as `suggested` only. Rejected and disputed links are retained for audit; do not delete them to "clean up" the graph.
 - `:Evidence` is a sourced claim or artifact. `reliability` is 0.0–1.0.
 
-### `SUPPORTED_BY` and relationship-level evidence (TBD)
+### Decided design (see `docs/DECISIONS.md`)
 
-`:SUPPORTED_BY` ties a node or a relationship-assertion to `:Evidence`. Standard Neo4j property graphs **cannot** point a relationship at a relationship, so "this `RELATED_TO` is supported by that Evidence" needs an explicit pattern. Two candidates:
+`docs/DECISIONS.md` (ADR-001 to ADR-013) is binding. `docs/seed-mapping/` holds the seed-to-schema mapping (`seed-mapping.md` with example Cypher, plus `rel-type-map.csv`, `contradiction-pairs.csv`, `contradiction-topics.csv`, `evidence-locators.csv`). In summary:
 
-1. **Reify the assertion** (e.g. `(:Node)-[:LINK_FROM]->(:Assertion)-[:LINK_TO]->(:Node)` and `(:Assertion)-[:SUPPORTED_BY]->(:Evidence)`), with `RELATED_TO` either dropped or kept as a denormalized edge.
-2. **Store the relationship id on the support edge or a support node**, e.g. `(:Support {targetKind, targetId, caseId})-[:SUPPORTED_BY]->(:Evidence)`, or a `relationshipId` property on a case-scoped support structure.
-
-**TBD:** the exact choice is pending the canonical model. Do not bury support only in id arrays on the relationship. Entity-level support is `(:Node)-[:SUPPORTED_BY]->(:Evidence)` either way. Every `RELATED_TO` still needs a stable `id` so evidence can attach.
-
-Conflicts are first-class: prefer `(:Evidence)-[:CONTRADICTS]->(:Evidence)` (and/or status flags such as `disputed`) over deleting or silently overwriting a claim.
+- **Relationship evidence (ADR-001):** reified assertions, `(:Node)-[:LINK_FROM]->(:Assertion)-[:LINK_TO]->(:Node)` with `(:Assertion)-[:SUPPORTED_BY]->(:Evidence)`. `RELATED_TO` is kept as a synced copy with the same `id` for display and analytics; write both in one transaction. Entity-level support is `(:Node)-[:SUPPORTED_BY]->(:Evidence)`.
+- **Status (ADR-002):** seed `speculative` maps to `suggested`; seed `confirmed` imports as `confirmed` only with Mystic's recorded sign-off (the importer refuses otherwise). Keep the original as `seedStatus`; re-imports never overwrite status, confidence or evidence and report drift instead.
+- **Vocabulary (ADR-003):** 85 wall relationship types plus a `qualifier` property; the original seed type is kept as `seedRelType`.
+- **Object to Item (ADR-004)**, with poor fits flagged.
+- **Evidence is append-only (ADR-005):** revisions use `REVISION_OF`, never in-place edits.
+- **Contradictions are nodes with a state (ADR-006, ADR-013):** `unresolved`, `narrowed`, `resolved`, `withdrawn`. Unresolved ones are listed first and never hidden, since exposing where sources disagree is a core goal. A "contested" badge goes only on what a contradiction directly concerns. Resolved and withdrawn ones stay visible as muted chips with no badge; withdrawn are listed last.
+- **Documents and locators (ADR-007):** report sections are Documents `PART_OF` D002 (D029 to D031 under D028); page and section locators live on Evidence.
+- **Media sensitivity (ADR-008):** remains photos are hidden by default, with no thumbnails, export or AI processing, and an audited reveal.
+- **Private witnesses show by role, not name (ADR-009),** with a gated, audited reveal.
+- **Source independence (ADR-010):** corroboration counts distinct `independence_group` values, not rows (all book rows are BOOK; TRE, TRE1 and TRE2 are one group).
+- **Excluded sources (ADR-012):** CanAm (David Paulides) must never be used; the importer rejects evidence or documents from an excluded source.
 
 ## Hard rules
 
@@ -56,6 +61,9 @@ These are non-negotiable.
 - **Represent conflicts explicitly.** Use `CONTRADICTS` between Evidence and/or status flags. Never delete a conflicting source to resolve a disagreement.
 - **Never silently overwrite Evidence.** Updates are additive or explicit revisions with history; do not clobber `claim`, source fields, or reliability in place without a trace.
 - **Sensitive media is flagged and not displayed by default** (e.g. remains / skull photos). The UI must require an intentional reveal.
+- **Private witnesses display by role, not name,** by default (ADR-009).
+- **Never use excluded sources.** CanAm (David Paulides) is banned (ADR-012).
+- **Never load, import, serve or commit `seed/atadero/_raw/sheriff_report_*`.** The full sheriff's report contains private addresses, phone numbers and dates of birth; it is gitignored and absent from the repo. Evidence pointing at a local `_raw/` path is dropped by the importer.
 - **No secrets in the repo.** Commit `.env.example` only. Credentials come from the environment (`NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`, etc.).
 - The UI does not run Cypher. All business writes go through the API.
 
@@ -131,9 +139,7 @@ Numbered, idempotent `.cypher` files in `packages/cypher/migrations/` (`001_*.cy
 
 Seed case: **Jaryd Atadero** (disappeared 2 Oct 1999, Big South Trail, Roosevelt National Forest, Colorado; remains recovered 2003). Sourced files live in `seed/atadero/` and are rebuilt/validated by `seed/atadero/scripts/build.py`. Do not invent case facts.
 
-The Larimer County Sheriff's report is reserved as document **D002** and is pending; when it arrives, Research Analyst will update the seed. Do not fabricate D002.
-
-Do not copy or commit seed data until it is deliberately added to this repo.
+The seed is **frozen as of Dec 4, 2026**: 238 entities, 355 relationships, 129 evidence rows, 40 contradictions (`contradictions.csv`, `contradictions.md`) and 187 contradiction pairs (`contradiction_pairs.csv`: 167 active, 20 withdrawn). Sources include the Larimer County Sheriff's report (D002, sections D015 to D037, page-cited) and the Ataderos' book (D007). Properties use `|` as the delimiter. Do not edit the seed; changes go through Research Analyst and Mystic.
 
 ### Commands (TODO until scaffolded)
 
@@ -157,9 +163,9 @@ pnpm lint && pnpm typecheck
 1. Read this file. Treat the data model as a working summary until Cypher lands in `packages/cypher/migrations/`. If canonical Cypher is provided, put it there and align docs — do not invent a parallel model.
 2. Scaffold the pnpm workspace, `apps/api`, `apps/web`, `packages/cypher`, `packages/shared`, `.env.example`, and `docker/docker-compose.yml` with a healthcheck. `docker compose up -d` should yield Neo4j 5 with GDS (`RETURN gds.version()`).
 3. Add constraints/indexes and named, parameterized, `caseId`-scoped queries for case, node, relationship, evidence, and the graph payload for the wall.
-4. Resolve or explicitly defer the `SUPPORTED_BY` pattern (reify vs relationship id) in `docs/DECISIONS.md` before writing support-attachment code.
+4. Read `docs/DECISIONS.md` and `docs/seed-mapping/seed-mapping.md` before writing schema, support-attachment or import code. Build to them; propose an ADR change rather than deviating.
 5. API: cases, graph-for-case, nodes, relationships, evidence, suggestion accept/reject (human-only confirm).
 6. UI: graph wall, entity inspector, evidence panel, then timeline and a suggestion review queue. Sensitive media hidden by default.
 7. Analytics endpoints + UI entry points: contradictions, link prediction, community detection — results written as suggestions.
-8. Add an idempotent importer for `seed/atadero/` once those files are in the repo. Skip or clearly refuse if they are absent; do not fabricate case data.
+8. Build the idempotent importer for `seed/atadero/` following the mapping: record Mystic's sign-off for confirmed links, reject excluded sources, skip `_raw/`, apply media sensitivity and role-first witnesses, and report drift instead of overwriting.
 9. Keep `docs/DECISIONS.md` updated when a stack or schema choice is closed.
