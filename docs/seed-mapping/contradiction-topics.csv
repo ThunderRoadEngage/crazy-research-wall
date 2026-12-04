@@ -1,0 +1,41 @@
+contradiction_id,title,seed_status,seed_topic_state,wall_state,withdrawn_reason,withdrawn_label,seed_notes,pair_count,pairs_unresolved,pairs_narrowed,pairs_resolved,pairs_withdrawn,resolved_by_evidence,resolved_by_documents,concerns_draft,has_missing_evidence
+C01,Distance of the clothing site from the trail,active,narrowed,narrowed,,,"Withdrawn bullet(s): ""500+ ft, over two miles from the trailhead"". withdrawn - sole source was CanAm (excluded per Mystic, 12/1/2026); reinstate if independent evidence emerges",21,6,10,0,5,EV090;EV094,D022;D033,L005;L004;R023,true
+C02,When the remains were found after the clothing,active,resolved,resolved,,,,12,0,0,12,0,EV094;EV098,D033;D037,E017;E014,false
+C03,Day the clothing was found,active,resolved,resolved,,,,6,0,0,6,0,EV090;EV091;EV094,D022;D032;D033,E014,false
+C04,Cause and manner of death,active,narrowed,narrowed,,,,6,4,2,0,0,EV099,D026,E037;E019;P001,false
+C05,Which theory the Sheriff's Office held,active,narrowed,narrowed,,,,15,9,4,0,2,EV099;EV083;EV084,D026;D028;D030;D031,O001;E001,true
+C06,The 1999 tracks,unresolved,unresolved,unresolved,,,"The book (EV129, EV130) confirms Larreau and the sheriff saw the same intersection of tracks but differ on its meaning. Pair EV129 vs EV078 and EV130 vs EV078; also EV078 vs EV080 (DOW bear finding stands). Mystic's earlier recollection that Larreau said the lion tracks were older is not stated on pp.137-138.",6,2,4,0,0,EV080;EV078,D028;D030;D031,X007;X008;X013;E009;E030;R058;R059,false
+C07,"Distances: Fort Collins to the trail, and resort to the trail",active,unresolved,unresolved,,,"Withdrawn bullet(s): resort-to-trail 20 mi. withdrawn - sole source was CanAm (excluded per Mystic, 12/1/2026); reinstate if independent evidence emerges",6,5,0,0,1,,,L002;L003;L011,true
+C08,"Hike location given as ""near Twin Lakes""",active,unresolved,unresolved,,,,2,2,0,0,0,,,R156;L018,false
+C09,Size of the search,active,narrowed,narrowed,,,,6,0,6,0,0,EV083,D028;D030,E007,false
+C10,Length of the search,active,resolved,resolved,,,,14,0,0,14,0,EV083;EV084,D028;D031,E007;E010,false
+C11,"The helicopter crash: injuries, day, and cause",active,narrowed,narrowed,,,,5,1,1,3,0,EV072;EV073,D028;D029,E008;L007,false
+C12,Whether the recovery area was searched in 1999,active,narrowed,narrowed,,,,2,0,1,1,0,EV072;EV078;EV080,D028;D030;D031,L005;E007;E008,false
+C13,Whether the finders had been in the area before,active,narrowed,narrowed,,,,2,0,2,0,0,EV091,D032,P007;P008;E014,false
+C14,Spelling of a finder's first name,active,resolved,resolved,,,,3,0,0,3,0,EV059;EV090,D022;D032,P007,false
+C15,Group structure and how well members knew each other,active,narrowed,narrowed,,,,10,3,3,4,0,EV064;EV060,D015;D030,E002;O003,false
+C16,Time of day he was last seen,active,narrowed,narrowed,,,,5,3,2,0,0,EV064;EV061;EV066;EV067,D015;D016;D023,E001;E003;R023,false
+C17,Where the group went first,active,resolved,resolved,,,,2,0,0,2,0,EV063,D015,R017;R016;L013;L012,false
+C18,DNA identification,active,narrowed,narrowed,,,"Withdrawn bullet(s): 85% DNA figure; ""Ohio expert"". withdrawn - sole source was CanAm (excluded per Mystic, 12/1/2026); reinstate if independent evidence emerges",13,2,1,6,4,EV097;EV106;EV107;EV117;EV110;EV119,D035;D007,E018;R112;R358;R359;R360;X004;X005;R117,true
+C19,Hair analysis,active,narrowed,narrowed,,,,5,0,3,0,2,EV096;EV086,D034;D036,X006;E036,true
+C20,Condition of the jacket,active,narrowed,narrowed,,,,4,0,4,0,0,EV096,D034;D033;D024,X002,false
+C21,Clothing worn and items not recovered,active,narrowed,withdrawn,canam_only,withdrawn - CanAm only,"Withdrawn bullet(s): mandible, teeth, and a T-shirt as unrecovered items. withdrawn - sole source was CanAm (excluded per Mystic, 12/1/2026); reinstate if independent evidence emerges",1,0,0,0,1,,,X012;R160;X002;X003,true
+C22,Length of the trail,active,unresolved,unresolved,,,,1,1,0,0,0,,,L001,false
+C23,Family and volunteer access to the trail,active,narrowed,narrowed,,,,4,0,2,0,2,EV076;EV077,D028;D030;D031,R165;R166;E039,true
+C24,Mesa Verde sighting and the Fort Collins woman,active,narrowed,narrowed,,,,2,0,2,0,0,EV089;EV103,D015;D020,E026;E021;R070,false
+C25,Arlyn Atadero's location in 1999,withdrawn,withdrawn,withdrawn,canam_only,withdrawn - CanAm only,"withdrawn - sole source was CanAm (excluded per Mystic, 12/1/2026); reinstate if independent evidence emerges",1,0,0,0,1,,,P004;R007,true
+C26,Who noticed the pants had been turned right side out at the press conference,withdrawn,withdrawn,withdrawn,canam_only,withdrawn - CanAm only,"withdrawn - sole source was CanAm (excluded per Mystic, 12/1/2026); reinstate if independent evidence emerges",1,0,0,0,1,,,E016,true
+C27,Who first called the Sheriff,active,unresolved,unresolved,,,,3,3,0,0,0,,,E006;R030;R031;P030,false
+C28,Description of the clothing: 1999 against 2003,active,unresolved,unresolved,,,,1,1,0,0,0,,,X002;X003,false
+C29,Shoe size and brand,active,unresolved,unresolved,,,,4,4,0,0,0,,,X001,false
+C30,Where Jaryd was last seen,active,narrowed,narrowed,,,,4,0,4,0,0,EV068;EV070,D018;D028,L004;R023,false
+C31,Number of people who started the hike,active,unresolved,unresolved,,,,1,1,0,0,0,,,E002,false
+C32,A trail user's early encounter (P067),active,unresolved,unresolved,,,,3,3,0,0,0,,,E041;E005;P067,false
+C33,Seaux/Larreau's track site against the clothing site,active,unresolved,unresolved,,,,4,4,0,0,0,,,L024;L005;R062;R063,false
+C34,Where the finders left the trail,open,open,unresolved,,,Paired EV121 vs EV122 and EV123 vs EV122. Open until the clothing-site GPS is in hand.,2,2,0,0,0,,,L005;E014;L004;P007;P008,false
+C35,Watts's location description,open,open,unresolved,,,Minor. EV124 (Cameron Pass wording) paired with L002/L011 geography.,1,1,0,0,0,,,L001;L002;L011;P007;E014,false
+C36,The contaminated scent article,withdrawn,withdrawn,withdrawn,canam_only,withdrawn - CanAm only,"withdrawn - sole source was CanAm (excluded per Mystic, 12/1/2026); reinstate if independent evidence emerges",1,0,0,0,1,,,X014,true
+C37,When the case closed,resolved,resolved,resolved,,,"Official closure 12/20/2004 (EV099). EV125's 2003 date is the DNA announcement, not the disposition.",2,0,0,2,0,EV099;EV098,D026;D037,E037,false
+C38,Age and location in the initial dispatch,resolved,resolved,resolved,,,Early dispatch errors. He was 3 (EV001); place of occurrence is MM 76 (EV055). EV126-EV128 record the wording.,4,0,0,4,0,EV055,D015,P001;E006,false
+C39,Who found the remains,active,unresolved,unresolved,,,,1,1,0,0,0,,,E017;L006;R103;R104,false
+C40,The Texas lab's result against NCMEC's call,active,unresolved,unresolved,,,,1,1,0,0,0,,,E047;E048;R355;R359,false

@@ -1,6 +1,6 @@
 # Builds the Atadero seed CSVs. Re-run: python3 scripts/build.py
 import csv, os, sys
-OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.environ.get("ATADERO_OUT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 S = {  # key: (title, url, date, type, reliability)
  'COL19': ("Unsolved mystery: Jaryd Atadero's disappearance haunts family, searchers 20 years later (Coloradoan, Miles Blumhardt; incl. timeline from Larimer County SAR report)", "https://www.coloradoan.com/story/news/2019/05/30/colorado-missing-toddler-jaryd-atadero-poudre-canyon-mountain-lion-disappearance-mystery/3708176002/", "2019-05-30", "news", 0.8),
@@ -34,8 +34,41 @@ S = {  # key: (title, url, date, type, reliability)
  'TRE2': ("Jaryd Atadero Full Disclosure: Part Two - The Evidence (Thunder Street Ministry Research Team; USER'S OWN research doc, 'work in progress')", "https://thunderroadengage.github.io/thunder-road-engage/assets/docs/jaryd/jaryd-atadero-full-disclosure-part-two.pdf", "2026-11-20 (PDF creation)", "research", 0.5),
 }
 
+# Mystic, 2026-12-01: TRE, TRE1 and TRE2 are one independence group. source_key
+# stays distinct so citations still point at the case page or the exact PDF.
+INDEPENDENCE_GROUPS = {"TRE": "TRE", "TRE1": "TRE", "TRE2": "TRE"}
+
+def independence_group(src):
+    return INDEPENDENCE_GROUPS.get(src, src)
+
+def independent_groups(*source_keys):
+    """Unique independence groups for corroboration / confidence."""
+    return {independence_group(k) for k in source_keys if k}
+
+import re
 E = []  # entities
-def ent(i,t,n,p,notes=""): E.append([i,t,n,p,notes]); return i
+
+def normalize_props(p):
+    """Split key=value pairs on ';' or '|' only when a new key begins. Join with '|'."""
+    if not p:
+        return ""
+    parts = re.split(r"\s*[;|]\s*(?=\w+=)", p.strip())
+    out = []
+    for part in parts:
+        part = part.strip()
+        if not part:
+            continue
+        if "=" not in part:
+            raise ValueError("unkeyed properties field: %r" % part)
+        k, v = part.split("=", 1)
+        k, v = k.strip(), v.strip()
+        if "|" in k or "|" in v:
+            raise ValueError("properties key/value may not contain '|': %s=%s" % (k, v))
+        out.append("%s=%s" % (k, v))
+    return "|".join(out)
+
+def ent(i,t,n,p,notes=""):
+    E.append([i,t,n,normalize_props(p),notes]); return i
 # ---- Persons
 ent("P001","Person","Jaryd J. Atadero","role=victim;born=1996-01-02;age_at_disappearance=3;hometown=Littleton CO;weight_1999=35 lb (per DOW/AP);last_seen=1999-10-02","Child victim. Treat respectfully.")
 ent("P002","Person","Allyn J. Atadero","role=father;born=1958;died=2025-04-15;occupation=physical education teacher (Littleton; later Falcon Bluffs MS);1999=co-owner Poudre River Resort","Father; author of two books on the case; advocate for outdoor safety and Colorado AMBER Alert. Deceased 2025.")
@@ -172,22 +205,24 @@ ent("X003","Object","Blue sweatpants (found inside out)","found=2003-06-04;condi
 ent("X004","Object","Skull cap fragment","found=2003-06-14;location=crevice under shrub/tree","Human remains; handle respectfully.")
 ent("X005","Object","Molar (tooth)","found=2003-06-14;location=on log above crevice","Consumed in DNA testing per TRE.")
 ent("X006","Object","Hairs on clothing (light and dark)","analyzed_by=CBI","Results not public.")
-ent("X007","Object","Mountain lion tracks (1999)","","")
-ent("X008","Object","Small prints thought to be Jaryd's (possibly bear)","","")
+ent("X007","Object","Mountain lion tracks (1999)","","Will map to Item in the app (tracks/prints, not a discrete object).")
+ent("X008","Object","Small prints thought to be Jaryd's (possibly bear)","","Will map to Item in the app (tracks/prints, not a discrete object).")
 ent("X009","Object","Walking stick","","Described by fishermen.")
 ent("X010","Object","Jaryd Atadero Legacy Whistle program","handed_out=4,000+ by 2000","Larimer County safety program.")
 ent("X011","Object","Interpretive sign at Big South Trailhead","required_by=PL 106-324","")
-ent("X012","Object","Unrecovered items (remaining skeleton, underwear, shirt/tank top)","","Per TRE2/CanAm; mandible per CanAm.")
-ent("X013","Object","Boot print thought to be Jaryd's","date=1999-10-06","")
+ent("X012","Object","Unrecovered items (underwear, blue tank top, other skeletal remains)","","Underwear and a blue tank top, plus other skeletal remains or bone fragments: TRE2 (EV054).")
+ent("X013","Object","Boot print thought to be Jaryd's","date=1999-10-06","Will map to Item in the app (tracks/prints, not a discrete object).")
 
 R = []
-def rel(a,b,t,d,s,c):
-    i = "R%03d" % (len(R)+1); R.append([i,a,b,t,d,s,c]); return i
+def rel(a,b,t,d,s,c, notes=""):
+    i = "R%03d" % (len(R)+1); R.append([i,a,b,t,d,s,c,notes]); return i
 
 EV = []
-def ev(claim, sup, src, rel_override=None):
+def ev(claim, sup, src, rel_override=None, page_locator="", section=""):
     t,u,d,ty,r = S[src]
-    EV.append(["EV%03d"%(len(EV)+1), claim, ";".join(sup), t, u, d, ty, rel_override if rel_override is not None else r])
+    EV.append(["EV%03d"%(len(EV)+1), claim, ";".join(str(x) for x in sup), t, u, d, ty,
+               rel_override if rel_override is not None else r, src, page_locator or "", section or "",
+               independence_group(src)])
 
 # relationships
 r_child = rel("P001","P002","CHILD_OF","","confirmed",0.98)
@@ -323,7 +358,7 @@ r_af = rel("O008","D010","AUTHORED","","confirmed",0.7)
 r_af2 = rel("D010","E008","DOCUMENTS","","confirmed",0.7)
 r_pau = rel("P027","O013","RUNS","","confirmed",0.8)
 r_pau2 = rel("P027","D014","AUTHORED","","confirmed",0.7)
-r_pau3 = rel("P002","P027","MET_WITH","c.2010s","confirmed",0.4)
+r_pau3 = rel("P002","P027","MET_WITH","c.2010s","speculative",0.3,"Forum-only (CanAm); no independent confirmation of the meeting.")
 r_tre1 = rel("O014","D011","PUBLISHED","2026","confirmed",0.95)
 r_tre2 = rel("O014","D012","PUBLISHED","2024","confirmed",0.95)
 r_tre3 = rel("O014","D013","PUBLISHED","2026","confirmed",0.95)
@@ -413,8 +448,10 @@ ev("Public Law 106-324 (Oct 19, 2000) dedicates the Big South Trail to Jaryd Ata
 ev("Congressional Record: Rep. Tancredo sponsored H.R. 3817; Rep. Udall cosponsor; 7-day search by volunteers, Air Force, Larimer and Arapahoe County authorities; 4,000+ Jaryd Atadero Legacy Whistles distributed.",["P022","P023","O019","X010",r_law1,r_law2,r_srch5],"CREC")
 ev("CBI: Gov. Bill Owens signed AMBER Alert Plan Program HB 02-1083 on April 1, 2002, CBI as liaison.",["P025","D005",r_amb1,r_amb2,r_amb4],"CBI")
 ev("USFS: Big South Trailhead lat 40.634227, lon -105.807034; 10.4 mi trail entering Comanche Peak Wilderness; access via CO 14; connects to RMNP.",["L002",r_trail3,r_trail4,r_trail5,r_trail6,"L011",r_trail2,r_trail7],"USFS")
+# Kept only as the CanAm-only bundle pending Mystic's confirmation to delete (proposals §e).
+# Shared claims it once supported are now cited to TRE, D002 or the book. EXCLUDE_CANAM drops this row and P027/O013/D014/R132-R134.
 ev("CanAm (Paulides) relays Allyn's account: family threatened with arrest for going on trail; scent bag held Allyn's shorts; DNA 85% and tooth mixture per Ohio expert; hairs non-human, not lion; mandible, teeth, T-shirt, underwear not found; Arlyn came from California.",
-   ["P027","O013","D014",r_pau,r_pau2,r_pau3,r_access,r_mix,r_unrec,"X012"],"CANAM")
+   ["P027","O013","D014",r_pau,r_pau2,r_pau3],"CANAM")
 # --- user's write-up
 ev("User write-up timeline: 9:00 decision; group left hatchery without telling Allyn, stopped at Poudre Falls, arrived Big South 10:30 (~16.5 mi from resort); three loose groups started 10:40-10:50; Jaryd in care of family friend 'Janet'; ~11:20 lost sight; scream 11:30-noon; last seen around Campsite #2 or #3.",
    ["P029","L013","D011","O014",r_janet,r_janet2,r_falls,r_tre1,"E004"],"TRE")
@@ -431,16 +468,180 @@ ev("Part One quotes LCSO Supplemental Field Incident Report 99-06-59.S02 (p.5) t
 ev("Part One quotes 'Missing: When the Son Sets' (Allyn & Arlyn Atadero) emails (Mar 2015) from Tim Dunbar (Mountain Lion Foundation) and Michelle LaRue (Cougar Network) doubting a lion attack.",
    ["P035","P036","O015","O016",r_mlf,r_mlf2,r_cn,r_cn2,r_tre4,r_book3],"TRE1")
 ev("Part One quotes the NecroSearch report (via the book): absence of stains indicates clothing removed before significant bleeding/decomposition; predation by a large carnivore, possibly mountain lion, most plausible explanation.",["D008",r_necro,r_necro2],"TRE1")
-ev("Part Two: finders named Robert Osborne and 'Gareth' Watts; tooth with broken roots on a log; skull upside down under a tree; CBI 87% match; Technical Associates (California) confirmed match 16 years after; underwear and blue tank top not recovered.",
-   ["D013","O017",r_tre3,r_dna3],"TRE2")
+ev("Part Two: finders named Robert Osborne and 'Gareth' Watts; tooth with broken roots on a log; skull upside down under a tree; CBI 87% match; Technical Associates (California) confirmed match 16 years after; underwear and a blue tank top not recovered, as well as other skeletal remains or bone fragments.",
+   ["D013","O017",r_tre3,r_dna3,"X012",r_unrec],"TRE2")
+
+
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"sr_additions.py")).read())
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"book_additions.py")).read())
+
+ev("User write-up: members of the Atadero family posed as a birdwatching group and were allowed on the trail.",[r_access],"TRE",0.4)
+
+# Proposal (a), applied 2026-12-01: new rows for C34, C35, C37, C38. Existing rows left as they are.
+# Reliability 0.9 for what an officer wrote; 0.7 for a witness statement recorded in D002; 0.5 for TRE.
+ev("D002 p.82 (Osborne's written statement): they hiked past camp 2, then climbed east; the clothing was found after about 20 minutes, the items within about 30 ft of each other.",
+   ["D032","P008","R089","R097","L004","E014"],"SR",0.7, page_locator="D002 p.82", section="D032")
+ev("D002 p.84 (Watts's written statement, handwriting checked against the scan p.86): they stayed on the main trail up to \"Camp I\", then bushwhacked up and to the right of Camp I; the items were within about 20 ft.",
+   ["D032","P007","R088","R219","E014"],"SR",0.7, page_locator="D002 p.84 (scan p.86)", section="D032")
+ev("D002 p.42 (Cpl. Gilliam, S11): the clothing was found \"a short distance after camp marker number 2\", up the side \"several hundred feet.\"",
+   ["D024","P044","L004","L005","E014"],"SR",0.9, page_locator="D002 p.42", section="D024")
+ev("D002 p.34 (Inv. Sullivan, S09): Watts said they had hiked \"in the area of the Big South Trail around Cameron Pass.\"",
+   ["D022","P042","P007","L001","L002","L011"],"SR",0.7, page_locator="D002 p.34", section="D022")
+ev("Thunder Street case page: \"The case was officially closed in 2003.\"",
+   ["D011","E037"],"TRE",0.5, page_locator="case page, timeline / closing paragraph; no PDF page")
+ev("D002 p.3 (original 99-09573 narrative): the page described a missing \"five year old.\"",
+   ["D015","P001"],"SR",0.9, page_locator="D002 p.3", section="D015")
+ev("D002 p.22 (Fawcett, S03): he was paged about a lost \"five year old\" on the Big South Trail \"approximately mile marker 74.\"",
+   ["D018","P041","P001"],"SR",0.9, page_locator="D002 p.22", section="D018")
+ev("D002 p.47 (ES 99-06-59 synopsis, Nelson): a \"5 1/2 year old\" boy missing from the Poudre / Big South area.",
+   ["D028","P009","P001"],"SR",0.9, page_locator="D002 p.47", section="D028")
+
+# C06 (Mystic, 2026-12-04): D007 pp.137-138 confirm Larreau's account to Allyn. The pages do not say the lion tracks were "much older."
+ev("D007 pp.137-138 (Allyn's first-person account): at a gathering, Allyn overheard someone tell the sheriff about small shoeprints crossing mountain lion prints; searchers spoke to the media about a possible tragic conclusion. The sheriff walked away from Seaux (Larreau, the man who had given Allyn a map a few nights earlier). Larreau told Allyn: 'I was on the east side of the trail, and I was following the prints of a small shoe, which could be your son's. As I followed the trail, the shoeprints disappeared at the intersection of mountain lion prints.' On p.138 Larreau continued: 'I wish the sheriff would have stayed and listened to the rest of the story about what I found. I followed the tracks of the mountain lion for a long distance, and that cat never saw your son. There was no blood, clothes, dragging marks, or any sign of a struggle. I guarantee you, that cat never saw your son.' These pages do not say the lion tracks were 'much older'; Mystic's earlier recollection that Larreau said they were older is not stated here. Disputed where this conflicts with the Sheriff's report framing.",
+   ["D007","P002","P028","P011","E030"],"BOOK",0.6, page_locator="D007 pp.137-138")
+ev("D007 p.138 (Allyn's first-person account): at the emergency press conference that followed, the sheriff said a tracker had found a little boy's tracks that disappeared where they intersected a mountain lion's, publicly framing a possible lion attack. Allyn then told the media the tracker had reassured him the lion never saw his son. Disputed where this conflicts with the Sheriff's report framing.",
+   ["D007","P002","P011","P028","O001","E030"],"BOOK",0.6, page_locator="D007 p.138")
+
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"seed_postprocess.py")).read())
 
 # write
 def w(name, header, rows):
     with open(os.path.join(OUT,name),"w",newline="") as f:
         c=csv.writer(f, quoting=csv.QUOTE_MINIMAL); c.writerow(header); c.writerows(rows)
 w("entities.csv",["id","type","name","properties","notes"],E)
-w("relationships.csv",["id","from_id","to_id","rel_type","date","status","confidence"],R)
-w("evidence.csv",["id","claim","supports","source_title","source_url","source_date","source_type","reliability"],EV)
+w("relationships.csv",["id","from_id","to_id","rel_type","date","status","confidence","notes"],R)
+w("evidence.csv",["id","claim","supports","source_title","source_url","source_date","source_type","reliability","source_key","page_locator","section","independence_group"],EV)
+
+# contradictions.csv flags withdrawn items so they stay out of active analysis.
+# Text remains in contradictions.md. Status phrase is Mystic's 2026-12-01 ruling.
+WITHDRAWN_STATUS = "withdrawn - sole source was CanAm (excluded per Mystic, 12/1/2026); reinstate if independent evidence emerges"
+WITHDRAWN_CONTRADICTIONS = {"C21", "C25", "C26", "C36"}
+WITHDRAWN_BULLETS = {
+    "C01": '"500+ ft, over two miles from the trailhead"',
+    "C07": "resort-to-trail 20 mi",
+    "C18": '85% DNA figure; "Ohio expert"',
+}
+CONTRADICTION_STATUS = {
+    "C06": ("unresolved", "The book (EV129, EV130) confirms Larreau and the sheriff saw the same intersection of tracks but differ on its meaning. Pair EV129 vs EV078 and EV130 vs EV078; also EV078 vs EV080 (DOW bear finding stands). Mystic's earlier recollection that Larreau said the lion tracks were older is not stated on pp.137-138."),
+    "C34": ("open", "Paired EV121 vs EV122 and EV123 vs EV122. Open until the clothing-site GPS is in hand."),
+    "C35": ("open", "Minor. EV124 (Cameron Pass wording) paired with L002/L011 geography."),
+    "C37": ("resolved", "Official closure 12/20/2004 (EV099). EV125's 2003 date is the DNA announcement, not the disposition."),
+    "C38": ("resolved", "Early dispatch errors. He was 3 (EV001); place of occurrence is MM 76 (EV055). EV126-EV128 record the wording."),
+}
+import re as _re
+_crows = []
+_md = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "contradictions.md"), encoding="utf-8").read()
+for m in _re.finditer(r"^## (C\d+)\.\s+(.*)$", _md, _re.M):
+    cid, title = m.group(1), m.group(2).strip()
+    if cid in WITHDRAWN_CONTRADICTIONS:
+        st, notes = "withdrawn", WITHDRAWN_STATUS
+    elif cid in CONTRADICTION_STATUS:
+        st, notes = CONTRADICTION_STATUS[cid]
+        if cid in WITHDRAWN_BULLETS:
+            notes = (notes + " Withdrawn bullet(s): %s. %s" % (WITHDRAWN_BULLETS[cid], WITHDRAWN_STATUS)).strip()
+    elif cid in WITHDRAWN_BULLETS:
+        st, notes = "active", "Withdrawn bullet(s): %s. %s" % (WITHDRAWN_BULLETS[cid], WITHDRAWN_STATUS)
+    else:
+        st, notes = "active", ""
+    _crows.append([cid, title, st, notes])
+w("contradictions.csv", ["id", "title", "status", "notes"], _crows)
+
+# contradiction_pairs.csv — proposal (b) applied 2026-12-04. Source file plus revisions.
+# pair_state=withdrawn rows stay out of active analysis (CanAm / EV041).
+_pairs_src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "contradiction_pairs_source.csv")
+_pairs = list(csv.DictReader(open(_pairs_src, encoding="utf-8")))
+_pair_fields = ["id","contradiction_id","topic","topic_state","evidence_a","evidence_b","aspect","pair_state","favored_evidence","resolved_by_evidence","resolved_by_documents","resolution_note"]
+
+def _set_pair(rows, a, b, **kw):
+    found=False
+    for r in rows:
+        ids={r["evidence_a"], r["evidence_b"]}
+        if ids=={a,b} and (not kw.get("cid") or r["contradiction_id"]==kw.get("cid")):
+            for k,v in kw.items():
+                if k=="cid": continue
+                r[k]=v
+            found=True
+    return found
+
+# C27: reword EV055 vs EV003 note
+_ok=_set_pair(_pairs, "EV055", "EV003", cid="C27",
+    aspect="official reported-at 14:19 (D002) vs ~4 p.m. 911 call in the Coloradoan SAR timeline (EV003)",
+    pair_state="unresolved",
+    resolution_note="Real ~1h40m clock-time conflict, not a data error. Fawcett was paged at 14:25 (EV068), which fits 14:19 better than 4 p.m.")
+if not _ok:
+    raise SystemExit("C27 EV055 vs EV003 pair missing from source")
+
+# C06 overall topic is unresolved after the book pages
+for r in _pairs:
+    if r["contradiction_id"]=="C06":
+        r["topic_state"]="unresolved"
+
+# Flag CanAm / EV041 pairs withdrawn (includes C25, C26, C36)
+for r in _pairs:
+    if r["evidence_a"]=="EV041" or r["evidence_b"]=="EV041" or r["contradiction_id"] in {"C21","C25","C26","C36"}:
+        r["pair_state"]="withdrawn"
+        if r["contradiction_id"] in {"C21","C25","C26","C36"}:
+            r["topic_state"]="withdrawn"
+        note="withdrawn - sole source was CanAm (excluded per Mystic, 12/1/2026); reinstate if independent evidence emerges"
+        r["resolution_note"]=(r["resolution_note"]+"; " if r["resolution_note"] else "")+note
+
+def _add_pair(cid, topic, topic_state, a, b, aspect, pair_state, favored="", resolved_by_ev="", resolved_by_doc="", note=""):
+    _pairs.append({
+        "contradiction_id": cid, "topic": topic, "topic_state": topic_state,
+        "evidence_a": a, "evidence_b": b, "aspect": aspect, "pair_state": pair_state,
+        "favored_evidence": favored, "resolved_by_evidence": resolved_by_ev,
+        "resolved_by_documents": resolved_by_doc, "resolution_note": note,
+    })
+
+# C06 book pairs (EV078 vs EV080 already in the source; kept narrowed toward EV080)
+_add_pair("C06","The 1999 tracks","unresolved","EV129","EV078",
+    "Larreau to Allyn (book pp.137-138): cat never saw the boy, no sign of a struggle, vs the Sheriff's report framing",
+    "unresolved", note="Book confirms Larreau reported the same intersection; they differ on its meaning.")
+_add_pair("C06","The 1999 tracks","unresolved","EV130","EV078",
+    "sheriff's emergency press conference (book p.138) publicly framed a possible lion attack vs the Sheriff's report framing",
+    "unresolved", note="Same intersection of tracks; they differ on its meaning.")
+
+# C34, C35, C37, C38 from proposal (a)
+_add_pair("C34","Where the finders left the trail","open","EV121","EV122",
+    "Osborne: past camp 2, then east vs Watts: up to Camp I, then bushwhacked right",
+    "open", note="Open until the clothing-site GPS is in hand.")
+_add_pair("C34","Where the finders left the trail","open","EV123","EV122",
+    "Gilliam: short distance after camp marker number 2 vs Watts: Camp I",
+    "open", note="Open until the clothing-site GPS is in hand.")
+_add_pair("C35","Watts's location description","open","EV124","EV040",
+    "Watts hiked 'in the area of the Big South Trail around Cameron Pass' vs USFS Big South trailhead in Poudre Canyon / CO 14",
+    "open", note="Probably loose phrasing. Open, minor.")
+_add_pair("C37","When the case closed","resolved","EV125","EV099",
+    "Thunder Street case page: officially closed in 2003 vs official closure 12/20/2004",
+    "resolved", favored="EV099", resolved_by_ev="EV099", resolved_by_doc="D026",
+    note="Official closure 12/20/2004; the 2003 date is the DNA announcement, not the disposition.")
+_add_pair("C37","When the case closed","resolved","EV125","EV098",
+    "write-up 'closed in 2003' vs the 10/24/2003 DNA news release",
+    "resolved", favored="EV099", resolved_by_ev="EV099;EV098", resolved_by_doc="D026;D037",
+    note="EV098 is identification (10/24/2003), not closure.")
+_add_pair("C38","Age and location in the initial dispatch","resolved","EV126","EV001",
+    "original narrative 'five year old' vs age 3",
+    "resolved", favored="EV001", note="Early dispatch error. He was 3.")
+_add_pair("C38","Age and location in the initial dispatch","resolved","EV127","EV001",
+    "Fawcett paged about a lost 'five year old' vs age 3",
+    "resolved", favored="EV001", note="Early dispatch error. He was 3.")
+_add_pair("C38","Age and location in the initial dispatch","resolved","EV128","EV001",
+    "Nelson synopsis '5 1/2 year old' vs age 3",
+    "resolved", favored="EV001", note="Early dispatch error. He was 3.")
+_add_pair("C38","Age and location in the initial dispatch","resolved","EV127","EV055",
+    "Fawcett 'approximately mile marker 74' vs face sheet MM 76",
+    "resolved", favored="EV055", resolved_by_ev="EV055", resolved_by_doc="D015",
+    note="Early dispatch error. Place of occurrence is MM 76.")
+
+_pair_rows=[]
+for i,r in enumerate(_pairs,1):
+    _pair_rows.append([
+        "CP%03d"%i, r["contradiction_id"], r["topic"], r["topic_state"],
+        r["evidence_a"], r["evidence_b"], r["aspect"], r["pair_state"],
+        r.get("favored_evidence") or "", r.get("resolved_by_evidence") or "",
+        r.get("resolved_by_documents") or "", r.get("resolution_note") or "",
+    ])
+w("contradiction_pairs.csv", _pair_fields, _pair_rows)
 
 # validate
 eids={e[0] for e in E}; rids={r[0] for r in R}
@@ -449,8 +650,92 @@ bad=[(r[0],x) for r in R for x in r[1:3] if x not in eids]
 sup=set(); badev=[]
 for e in EV:
     for x in e[2].split(";"):
-        if x not in eids|rids: badev.append((e[0],x))
-        sup.add(x)
+        if x and x not in eids|rids: badev.append((e[0],x))
+        if x: sup.add(x)
 uns=sorted((eids|rids)-sup)
+prop_err=[]
+prop_semi=re.compile(r"=[^|]*;\s*\w+=")
+for e in E:
+    p=e[3]
+    if not p: continue
+    if prop_semi.search(p):
+        prop_err.append((e[0],"semicolon used as key=value delimiter", p[:120]))
+    for part in p.split("|"):
+        if "=" not in part or part.startswith("=") or part.endswith("=") and part.count("=")==1 and not part.split("=")[1]:
+            # allow empty values, flag missing '='
+            pass
+        if "=" not in part:
+            prop_err.append((e[0],part))
+        elif "|" in part.split("=",1)[1]:
+            prop_err.append((e[0],part))
+date_re=re.compile(r"^(?:c\.\s*)?(?:\d{4}(?:-\d{4}|-\d{2}(?:-\d{2})?)?)(?:(?:\s+to\s+|/)(?:c\.\s*)?(?:\d{4}(?:-\d{4}|-\d{2}(?:-\d{2})?)?|\d{2}(?:-\d{2})?))?(?:-present)?$|^(?:c\.\s*)?\d{4}s$|^\d{4}-$|^\d{4}-present$")
+date_err=[]
+for r in R:
+    while len(r)<8: r.append("")
+    d=(r[4] or "").strip()
+    if d and not date_re.match(d):
+        date_err.append((r[0],d))
+raw_err=[]
+banned=["Janice McQuain","JANICE MCQUAIN","Geoffrey Ruckel","David Ruckel","Steven Kovarovics","Sharon Hallett","Monique VanRhyn","Brent Essing","Lori Williams","Wendell Day","Jane Oliver","Laura Tucker","Jeanine DeVito","Carolyn Easthope","Melanie Horn","Bradley Bauer","Ryan Stoner","Hanna Kraus","Shirley Hinton","Andy Hinton","Linda Williams","Patricia Restelli"]
+name_err=[]
+for label,rows in (("entities",E),("relationships",R),("evidence",EV)):
+    for row in rows:
+        for cell in row:
+            if not isinstance(cell,str): continue
+            if "_raw/" in cell or "_raw\\" in cell:
+                raw_err.append((label,row[0],cell[:80]))
+            for nm in banned:
+                if nm in cell:
+                    name_err.append((label,row[0],nm))
+ig_err=[]
+for e in EV:
+    src = e[8] if len(e)>8 else ""
+    ig = e[11] if len(e)>11 else ""
+    expected = independence_group(src)
+    if len(e)<12 or not ig or ig != expected:
+        ig_err.append((e[0], src, ig, expected))
 print("entities",len(E),"rels",len(R),"evidence",len(EV))
 print("bad rel refs",bad); print("bad ev refs",badev); print("unsupported",uns)
+print("prop errors",prop_err); print("date errors",date_err)
+print("raw-path errors",raw_err); print("private-name errors",name_err)
+print("independence_group errors",ig_err)
+# contradictions.csv: 40 rows; C21, C25, C26, C36 withdrawn; no leftover CanAm graph when excluded
+cx_err=[]
+if len(_crows)!=40:
+    cx_err.append(("count", len(_crows)))
+_expected_w = {"C21","C25","C26","C36"}
+_got_w = {r[0] for r in _crows if r[2]=="withdrawn"}
+if _got_w != _expected_w:
+    cx_err.append(("withdrawn", sorted(_got_w)))
+if EXCLUDE_CANAM:
+    leftover = [e[0] for e in E if e[0] in {"P027","O013","D014"}]
+    leftover += [r[0] for r in R if r[0] in {"R132","R133","R134"}]
+    leftover += [e[0] for e in EV if e[0]=="EV041" or (len(e)>8 and e[8]=="CANAM")]
+    if leftover:
+        cx_err.append(("canam leftover", leftover))
+print("contradictions", len(_crows), "withdrawn", sorted(_got_w), "errors", cx_err)
+# contradiction pairs
+pair_err=[]
+eids_ev={e[0] for e in EV}
+need=[("C06","EV129","EV078"),("C06","EV130","EV078"),("C06","EV078","EV080"),
+      ("C34","EV121","EV122"),("C34","EV123","EV122"),("C35","EV124","EV040"),
+      ("C37","EV125","EV099"),("C38","EV126","EV001"),("C38","EV127","EV055"),
+      ("C27","EV055","EV003")]
+have={(r[1], frozenset((r[4],r[5]))) for r in _pair_rows}
+for cid,a,b in need:
+    if (cid, frozenset((a,b))) not in have:
+        pair_err.append(("missing", cid, a, b))
+for r in _pair_rows:
+    st=r[7]
+    if st=="withdrawn":
+        continue
+    for ev in (r[4], r[5]):
+        if ev not in eids_ev:
+            pair_err.append(("bad ev", r[0], ev))
+    if "EV041" in (r[4], r[5]):
+        pair_err.append(("active CanAm pair", r[0]))
+n_pairs=len(_pair_rows)
+n_wd=sum(1 for r in _pair_rows if r[7]=="withdrawn")
+print("pairs", n_pairs, "withdrawn", n_wd, "active", n_pairs-n_wd, "errors", pair_err)
+if prop_err or date_err or raw_err or name_err or bad or badev or ig_err or cx_err or pair_err:
+    raise SystemExit("validation failed")

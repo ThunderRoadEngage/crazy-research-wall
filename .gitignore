@@ -1,0 +1,4 @@
+
+# Full Larimer County Sheriff's report: contains private addresses, phones, DOBs. Never commit.
+seed/atadero/_raw/sheriff_report_*
+__pycache__/

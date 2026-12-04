@@ -1,0 +1,177 @@
+contradiction_id,topic,topic_state,evidence_a,evidence_b,aspect,pair_state,favored_evidence,resolved_by_evidence,resolved_by_documents,resolution_note
+C01,Distance of the clothing site from the trail,narrowed,EV022,EV034,clothing-site distance from trail,narrowed,EV008,EV090;EV094,D022;D033,EV022 150 ft likely skull-to-clothing conflation
+C01,Distance of the clothing site from the trail,narrowed,EV022,EV035,clothing-site distance from trail,narrowed,EV008,EV090;EV094,D022;D033,EV022 150 ft likely skull-to-clothing conflation
+C01,Distance of the clothing site from the trail,narrowed,EV008,EV022,clothing-site distance from trail,narrowed,EV008,EV090;EV094,D022;D033,EV022 150 ft likely skull-to-clothing conflation
+C01,Distance of the clothing site from the trail,narrowed,EV022,EV042,clothing-site distance from trail,narrowed,EV008,EV090;EV094,D022;D033,EV022 150 ft likely skull-to-clothing conflation
+C01,Distance of the clothing site from the trail,narrowed,EV022,EV041,clothing-site distance from trail,narrowed,EV008,EV090;EV094,D022;D033,EV022 150 ft likely skull-to-clothing conflation
+C01,Distance of the clothing site from the trail,narrowed,EV034,EV035,clothing-site distance from trail,narrowed,EV008,EV090;EV094,D022;D033,"D002 gives ~0.12 mi east / ~1,050 ft from LSP; no vertical gain"
+C01,Distance of the clothing site from the trail,narrowed,EV008,EV034,clothing-site distance from trail,narrowed,EV008,EV090;EV094,D022;D033,"D002 gives ~0.12 mi east / ~1,050 ft from LSP; no vertical gain"
+C01,Distance of the clothing site from the trail,narrowed,EV034,EV042,clothing-site distance from trail,narrowed,EV008,EV090;EV094,D022;D033,"D002 gives ~0.12 mi east / ~1,050 ft from LSP; no vertical gain"
+C01,Distance of the clothing site from the trail,narrowed,EV034,EV041,clothing-site distance from trail,narrowed,EV008,EV090;EV094,D022;D033,"D002 gives ~0.12 mi east / ~1,050 ft from LSP; no vertical gain"
+C01,Distance of the clothing site from the trail,narrowed,EV008,EV035,clothing-site distance from trail,narrowed,EV008,EV090;EV094,D022;D033,"D002 gives ~0.12 mi east / ~1,050 ft from LSP; no vertical gain"
+C01,Distance of the clothing site from the trail,narrowed,EV035,EV042,clothing-site distance from trail,narrowed,EV008,EV090;EV094,D022;D033,"D002 gives ~0.12 mi east / ~1,050 ft from LSP; no vertical gain"
+C01,Distance of the clothing site from the trail,narrowed,EV035,EV041,clothing-site distance from trail,narrowed,EV008,EV090;EV094,D022;D033,"D002 gives ~0.12 mi east / ~1,050 ft from LSP; no vertical gain"
+C01,Distance of the clothing site from the trail,narrowed,EV008,EV042,clothing-site distance from trail,narrowed,EV008,EV090;EV094,D022;D033,"D002 gives ~0.12 mi east / ~1,050 ft from LSP; no vertical gain"
+C01,Distance of the clothing site from the trail,narrowed,EV008,EV041,clothing-site distance from trail,narrowed,EV008,EV090;EV094,D022;D033,"D002 gives ~0.12 mi east / ~1,050 ft from LSP; no vertical gain"
+C01,Distance of the clothing site from the trail,narrowed,EV041,EV042,clothing-site distance from trail,narrowed,EV008,EV090;EV094,D022;D033,"D002 gives ~0.12 mi east / ~1,050 ft from LSP; no vertical gain"
+C01,Distance of the clothing site from the trail,narrowed,EV022,EV037,last-seen point 1.5 mi vs 1.25 mi,unresolved,,,,trail mileage of LSP still open
+C01,Distance of the clothing site from the trail,narrowed,EV035,EV037,last-seen point 1.5 mi vs 1.25 mi,unresolved,,,,trail mileage of LSP still open
+C01,Distance of the clothing site from the trail,narrowed,EV003,EV022,last-seen point 1.5 mi vs 1.25 mi,unresolved,,,,trail mileage of LSP still open
+C01,Distance of the clothing site from the trail,narrowed,EV003,EV035,last-seen point 1.5 mi vs 1.25 mi,unresolved,,,,trail mileage of LSP still open
+C01,Distance of the clothing site from the trail,narrowed,EV022,EV066,last-seen point 1.5 mi vs 1.25 mi,unresolved,,,,trail mileage of LSP still open
+C01,Distance of the clothing site from the trail,narrowed,EV035,EV066,last-seen point 1.5 mi vs 1.25 mi,unresolved,,,,trail mileage of LSP still open
+C02,When the remains were found after the clothing,resolved,EV010,EV020,days between clothing and remains finds,resolved,EV010,EV094;EV098,D033;D037,June 14 confirmed (11 days)
+C02,When the remains were found after the clothing,resolved,EV010,EV042,days between clothing and remains finds,resolved,EV010,EV094;EV098,D033;D037,June 14 confirmed (11 days)
+C02,When the remains were found after the clothing,resolved,EV010,EV054,days between clothing and remains finds,resolved,EV010,EV094;EV098,D033;D037,June 14 confirmed (11 days)
+C02,When the remains were found after the clothing,resolved,EV011,EV020,days between clothing and remains finds,resolved,EV011,EV094;EV098,D033;D037,June 14 confirmed (11 days)
+C02,When the remains were found after the clothing,resolved,EV011,EV042,days between clothing and remains finds,resolved,EV011,EV094;EV098,D033;D037,June 14 confirmed (11 days)
+C02,When the remains were found after the clothing,resolved,EV011,EV054,days between clothing and remains finds,resolved,EV011,EV094;EV098,D033;D037,June 14 confirmed (11 days)
+C02,When the remains were found after the clothing,resolved,EV018,EV020,days between clothing and remains finds,resolved,EV018,EV094;EV098,D033;D037,June 14 confirmed (11 days)
+C02,When the remains were found after the clothing,resolved,EV018,EV042,days between clothing and remains finds,resolved,EV018,EV094;EV098,D033;D037,June 14 confirmed (11 days)
+C02,When the remains were found after the clothing,resolved,EV018,EV054,days between clothing and remains finds,resolved,EV018,EV094;EV098,D033;D037,June 14 confirmed (11 days)
+C02,When the remains were found after the clothing,resolved,EV020,EV042,days between finds,resolved,,EV094;EV098,D033;D037,neither: 11 days
+C02,When the remains were found after the clothing,resolved,EV020,EV054,days between finds,resolved,,EV094;EV098,D033;D037,neither: 11 days
+C02,When the remains were found after the clothing,resolved,EV042,EV054,days between finds,resolved,,EV094;EV098,D033;D037,neither: 11 days
+C03,Day the clothing was found,resolved,EV008,EV034,weekday clothing found (Wed Jun 4 vs Thursday),resolved,EV008,EV090;EV091;EV094,D022;D032;D033,
+C03,Day the clothing was found,resolved,EV008,EV033,weekday clothing found (Wed Jun 4 vs Thursday),resolved,EV008,EV090;EV091;EV094,D022;D032;D033,
+C03,Day the clothing was found,resolved,EV018,EV034,weekday clothing found (Wed Jun 4 vs Thursday),resolved,EV018,EV090;EV091;EV094,D022;D032;D033,
+C03,Day the clothing was found,resolved,EV018,EV033,weekday clothing found (Wed Jun 4 vs Thursday),resolved,EV018,EV090;EV091;EV094,D022;D032;D033,
+C03,Day the clothing was found,resolved,EV034,EV054,weekday clothing found (Wed Jun 4 vs Thursday),resolved,EV054,EV090;EV091;EV094,D022;D032;D033,
+C03,Day the clothing was found,resolved,EV033,EV054,weekday clothing found (Wed Jun 4 vs Thursday),resolved,EV054,EV090;EV091;EV094,D022;D032;D033,
+C04,Cause and manner of death,narrowed,EV012,EV023,"official cause on record vs ""never an official cause""",narrowed,EV012,EV099,D026,coroner wording exists; official cause Undetermined
+C04,Cause and manner of death,narrowed,EV012,EV052,lion attack vs specialists' doubts,unresolved,,,,
+C04,Cause and manner of death,narrowed,EV012,EV053,NecroSearch caveat (clothing removed before bleeding),unresolved,,,,
+C04,Cause and manner of death,narrowed,EV020,EV023,"official cause on record vs ""never an official cause""",narrowed,EV020,EV099,D026,coroner wording exists; official cause Undetermined
+C04,Cause and manner of death,narrowed,EV020,EV052,lion attack vs specialists' doubts,unresolved,,,,
+C04,Cause and manner of death,narrowed,EV020,EV053,NecroSearch caveat (clothing removed before bleeding),unresolved,,,,
+C05,Which theory the Sheriff's Office held,narrowed,EV022,EV029,predator vs fall/exposure,narrowed,EV022,EV099;EV083;EV084,D026;D028;D030;D031,final LCSO position wildlife
+C05,Which theory the Sheriff's Office held,narrowed,EV022,EV025,predator vs drowning,unresolved,,,,alleged drowning remark not in D002
+C05,Which theory the Sheriff's Office held,narrowed,EV029,EV035,predator vs fall/exposure,narrowed,EV035,EV099;EV083;EV084,D026;D028;D030;D031,final LCSO position wildlife
+C05,Which theory the Sheriff's Office held,narrowed,EV025,EV035,predator vs drowning,unresolved,,,,alleged drowning remark not in D002
+C05,Which theory the Sheriff's Office held,narrowed,EV013,EV029,predator vs fall/exposure,narrowed,EV013,EV099;EV083;EV084,D026;D028;D030;D031,final LCSO position wildlife
+C05,Which theory the Sheriff's Office held,narrowed,EV013,EV025,predator vs drowning,unresolved,,,,alleged drowning remark not in D002
+C05,Which theory the Sheriff's Office held,narrowed,EV021,EV029,predator vs fall/exposure,narrowed,EV021,EV099;EV083;EV084,D026;D028;D030;D031,final LCSO position wildlife
+C05,Which theory the Sheriff's Office held,narrowed,EV021,EV025,predator vs drowning,unresolved,,,,alleged drowning remark not in D002
+C05,Which theory the Sheriff's Office held,narrowed,EV022,EV045,predator publicly vs drowning privately,unresolved,,,,alleged private remark not in D002
+C05,Which theory the Sheriff's Office held,narrowed,EV022,EV051,predator publicly vs drowning privately,unresolved,,,,alleged private remark not in D002
+C05,Which theory the Sheriff's Office held,narrowed,EV022,EV041,predator publicly vs drowning privately,unresolved,,,,alleged private remark not in D002
+C05,Which theory the Sheriff's Office held,narrowed,EV013,EV045,predator publicly vs drowning privately,unresolved,,,,alleged private remark not in D002
+C05,Which theory the Sheriff's Office held,narrowed,EV013,EV051,predator publicly vs drowning privately,unresolved,,,,alleged private remark not in D002
+C05,Which theory the Sheriff's Office held,narrowed,EV013,EV041,predator publicly vs drowning privately,unresolved,,,,alleged private remark not in D002
+C05,Which theory the Sheriff's Office held,narrowed,EV025,EV029,fall/exposure vs drowning,unresolved,,,,
+C06,The 1999 tracks,narrowed,EV024,EV032,prints intersected vs ~0.1 mi apart,narrowed,,EV080;EV078,D028;D030;D031,D002: Larreau said they met; DOW: bear; 0.1 mi not in D002
+C06,The 1999 tracks,narrowed,EV024,EV051,"tracks ""intersected"" vs no sign paths intersected",narrowed,,EV080;EV078,D028;D030;D031,
+C06,The 1999 tracks,narrowed,EV028,EV032,child prints vs possibly bear prints,narrowed,EV028,EV080;EV078,D028;D030;D031,DOW: ~300-lb black bear (EV080)
+C06,The 1999 tracks,narrowed,EV078,EV080,"Larreau: child prints met lion tracks vs DOW: bear tracks, lion unassociated",narrowed,EV080,EV080;EV078,D028;D030;D031,D002-internal; contested tracker claim 0.6 vs DOW 0.9
+C07,"Distances: Fort Collins to trail, resort to trail",unresolved,EV026,EV028,Fort Collins to trail distance,unresolved,,,,
+C07,"Distances: Fort Collins to trail, resort to trail",unresolved,EV001,EV028,Fort Collins to trail distance,unresolved,,,,
+C07,"Distances: Fort Collins to trail, resort to trail",unresolved,EV028,EV040,Fort Collins to trail distance,unresolved,,,,
+C07,"Distances: Fort Collins to trail, resort to trail",unresolved,EV001,EV026,Fort Collins to trail distance,unresolved,,,,
+C07,"Distances: Fort Collins to trail, resort to trail",unresolved,EV026,EV040,Fort Collins to trail distance,unresolved,,,,
+C07,"Distances: Fort Collins to trail, resort to trail",unresolved,EV002,EV041,resort to trail distance,unresolved,,,,
+C08,Hike location given as 'near Twin Lakes',unresolved,EV001,EV027,near Twin Lakes vs Big South Trail,unresolved,EV001,,,likely early reporting error
+C08,Hike location given as 'near Twin Lakes',unresolved,EV027,EV037,near Twin Lakes vs Big South Trail,unresolved,EV037,,,likely early reporting error
+C09,Size of the search,narrowed,EV007,EV029,search size ~70 vs 200+,narrowed,,EV083,D028;D030,daily vs cumulative; 200+ unverified
+C09,Size of the search,narrowed,EV029,EV035,search size ~70 vs 200+,narrowed,,EV083,D028;D030,daily vs cumulative; 200+ unverified
+C09,Size of the search,narrowed,EV007,EV031,search size ~70 vs 200+,narrowed,,EV083,D028;D030,daily vs cumulative; 200+ unverified
+C09,Size of the search,narrowed,EV031,EV035,search size ~70 vs 200+,narrowed,,EV083,D028;D030,daily vs cumulative; 200+ unverified
+C09,Size of the search,narrowed,EV007,EV028,search size ~70 vs 200+,narrowed,,EV083,D028;D030,daily vs cumulative; 200+ unverified
+C09,Size of the search,narrowed,EV028,EV035,search size ~70 vs 200+,narrowed,,EV083,D028;D030,daily vs cumulative; 200+ unverified
+C10,Length of the search,resolved,EV007,EV025,search length,resolved,,EV083;EV084,D028;D031,active search 10/2-10/8; counting convention
+C10,Length of the search,resolved,EV025,EV029,search length,resolved,,EV083;EV084,D028;D031,active search 10/2-10/8; counting convention
+C10,Length of the search,resolved,EV025,EV038,search length,resolved,,EV083;EV084,D028;D031,active search 10/2-10/8; counting convention
+C10,Length of the search,resolved,EV025,EV042,search length,resolved,,EV083;EV084,D028;D031,active search 10/2-10/8; counting convention
+C10,Length of the search,resolved,EV022,EV025,search length,resolved,,EV083;EV084,D028;D031,"active search ~1 week; ""weeks"" not supported"
+C10,Length of the search,resolved,EV007,EV033,search length,resolved,,EV083;EV084,D028;D031,active search 10/2-10/8; counting convention
+C10,Length of the search,resolved,EV029,EV033,search length,resolved,,EV083;EV084,D028;D031,active search 10/2-10/8; counting convention
+C10,Length of the search,resolved,EV033,EV038,search length,resolved,,EV083;EV084,D028;D031,active search 10/2-10/8; counting convention
+C10,Length of the search,resolved,EV033,EV042,search length,resolved,,EV083;EV084,D028;D031,active search 10/2-10/8; counting convention
+C10,Length of the search,resolved,EV022,EV033,search length,resolved,,EV083;EV084,D028;D031,"active search ~1 week; ""weeks"" not supported"
+C10,Length of the search,resolved,EV007,EV022,search length weeks vs ~a week,resolved,EV007,EV083;EV084,D028;D031,
+C10,Length of the search,resolved,EV022,EV029,search length weeks vs ~a week,resolved,EV029,EV083;EV084,D028;D031,
+C10,Length of the search,resolved,EV022,EV038,search length weeks vs ~a week,resolved,EV038,EV083;EV084,D028;D031,
+C10,Length of the search,resolved,EV022,EV042,search length weeks vs ~a week,resolved,EV042,EV083;EV084,D028;D031,
+C11,"Helicopter crash: injuries, day, cause",narrowed,EV026,EV032,injured count five vs four,resolved,EV026,EV072;EV073,D028;D029,five patients (EV073)
+C11,"Helicopter crash: injuries, day, cause",narrowed,EV027,EV032,injured count five vs four,resolved,EV027,EV072;EV073,D028;D029,five patients (EV073)
+C11,"Helicopter crash: injuries, day, cause",narrowed,EV016,EV036,Sheets leg gash 13 in vs 11 in,unresolved,,,,
+C11,"Helicopter crash: injuries, day, cause",narrowed,EV006,EV036,crash day (Sunday vs Saturday) and cause,narrowed,EV006,EV072;EV073,D028;D029,day resolved: Sunday 10/3 (EV072); cause not in D002
+C11,"Helicopter crash: injuries, day, cause",narrowed,EV006,EV045,crash location (over the river vs upper Big South Trail),resolved,,EV072;EV073,D028;D029,neither: on the trail ~1/4 mi north of campsite #1 (EV072)
+C12,Whether the recovery area was searched in 1999,narrowed,EV012,EV035,recovery area searched by helicopter for two days?,resolved,EV012,EV072;EV078;EV080,D028;D030;D031,helicopter crashed on 2nd sortie (EV072); foot coverage still open
+C12,Whether the recovery area was searched in 1999,narrowed,EV012,EV046,sheriff refused to check Seaux ridge?,narrowed,,EV072;EV078;EV080,D028;D030;D031,no refusal recorded; area examined 10/6
+C13,Whether the finders had been in the area before,narrowed,EV008,EV035,finders had / had not been in the area before,narrowed,EV008,EV091,D032,Osborne statement: 3 prior hikes (EV091)
+C13,Whether the finders had been in the area before,narrowed,EV035,EV091,finders had not been in area vs 3 prior hikes,narrowed,EV091,EV091,D032,D002 statement contradicts Greeley
+C14,Spelling of a finder's first name,resolved,EV008,EV054,first name Gary vs Gareth,resolved,,EV059;EV090,D022;D032,"same person; legal name Gareth, known as Gary"
+C14,Spelling of a finder's first name,resolved,EV035,EV054,first name Gary vs Gareth,resolved,,EV059;EV090,D022;D032,"same person; legal name Gareth, known as Gary"
+C14,Spelling of a finder's first name,resolved,EV018,EV054,first name Gary vs Gareth,resolved,,EV059;EV090,D022;D032,"same person; legal name Gareth, known as Gary"
+C15,Group structure and how well members knew each other,narrowed,EV001,EV026,group size 11 vs 11 or 12,narrowed,,EV064;EV060,D015;D030,
+C15,Group structure and how well members knew each other,narrowed,EV024,EV026,group size 11 vs 11 or 12,narrowed,,EV064;EV060,D015;D030,
+C15,Group structure and how well members knew each other,narrowed,EV026,EV029,group size 11 vs 11 or 12,narrowed,,EV064;EV060,D015;D030,
+C15,Group structure and how well members knew each other,narrowed,EV026,EV042,two groups vs three loose groups,unresolved,,,,
+C15,Group structure and how well members knew each other,narrowed,EV038,EV042,two groups vs three loose groups,unresolved,,,,
+C15,Group structure and how well members knew each other,narrowed,EV029,EV042,two groups vs three loose groups,unresolved,,,,
+C15,Group structure and how well members knew each other,narrowed,EV025,EV042,friends of father vs strangers,resolved,EV042,EV064;EV060,D015;D030,D002: members were strangers (EV064)
+C15,Group structure and how well members knew each other,narrowed,EV025,EV064,friends of father vs strangers,resolved,EV064,EV064;EV060,D015;D030,
+C15,Group structure and how well members knew each other,narrowed,EV024,EV042,friends of father vs strangers,resolved,EV042,EV064;EV060,D015;D030,D002: members were strangers (EV064)
+C15,Group structure and how well members knew each other,narrowed,EV024,EV064,friends of father vs strangers,resolved,EV064,EV064;EV060,D015;D030,
+C16,Time of day he was last seen,narrowed,EV003,EV042,last-seen time and outing start time,unresolved,,,,
+C16,Time of day he was last seen,narrowed,EV030,EV037,last seen morning vs afternoon,narrowed,EV037,EV064;EV061;EV066;EV067,D015;D016;D023,D002 witnesses 11:20-noon
+C16,Time of day he was last seen,narrowed,EV003,EV030,last seen 11:30 a.m. vs afternoon,narrowed,EV003,EV064;EV061;EV066;EV067,D015;D016;D023,
+C16,Time of day he was last seen,narrowed,EV061,EV064,last seen 11:20-11:30 vs 11:30-12:00,unresolved,,,,D002-internal witness times
+C16,Time of day he was last seen,narrowed,EV064,EV067,last seen 11:20-11:30 vs 11:45-11:50,unresolved,,,,D002-internal witness times
+C17,Where the group went first,resolved,EV001,EV042,hatchery only vs Poudre Falls stop,resolved,EV042,EV063,D015,D002: Poudre Falls first (EV063)
+C17,Where the group went first,resolved,EV001,EV063,hatchery vs Poudre Falls first,resolved,EV063,EV063,D015,
+C18,DNA identification,narrowed,EV011,EV054,"initial DNA ""% match"" (86/87/85)",resolved,,EV097;EV106;EV107;EV117;EV110;EV119,D035;D007,all misread an 88.6% exclusion statistic at one locus (EV097)
+C18,DNA identification,narrowed,EV042,EV054,"initial DNA ""% match"" (86/87/85)",resolved,,EV097;EV106;EV107;EV117;EV110;EV119,D035;D007,all misread an 88.6% exclusion statistic at one locus (EV097)
+C18,DNA identification,narrowed,EV011,EV041,"initial DNA ""% match"" (86/87/85)",resolved,,EV097;EV106;EV107;EV117;EV110;EV119,D035;D007,all misread an 88.6% exclusion statistic at one locus (EV097)
+C18,DNA identification,narrowed,EV041,EV042,"initial DNA ""% match"" (86/87/85)",resolved,,EV097;EV106;EV107;EV117;EV110;EV119,D035;D007,all misread an 88.6% exclusion statistic at one locus (EV097)
+C18,DNA identification,narrowed,EV041,EV054,"initial DNA ""% match"" (86/87/85)",resolved,,EV097;EV106;EV107;EV117;EV110;EV119,D035;D007,all misread an 88.6% exclusion statistic at one locus (EV097)
+C18,DNA identification,narrowed,EV011,EV097,"""%-match"" vs 88.6% exclusion at a single locus",resolved,EV097,EV097;EV106;EV107;EV117;EV110;EV119,D035;D007,
+C18,DNA identification,narrowed,EV042,EV097,"""%-match"" vs 88.6% exclusion at a single locus",resolved,EV097,EV097;EV106;EV107;EV117;EV110;EV119,D035;D007,
+C18,DNA identification,narrowed,EV054,EV097,"""%-match"" vs 88.6% exclusion at a single locus",resolved,EV097,EV097;EV106;EV107;EV117;EV110;EV119,D035;D007,
+C18,DNA identification,narrowed,EV054,EV119,"""16 years after"" vs corrected 15 years",resolved,EV119,EV097;EV106;EV107;EV117;EV110;EV119,D035;D007,Mystic correction
+C18,DNA identification,narrowed,EV011,EV107,"""100%"" vs ""beyond a reasonable doubt"", no % stated",unresolved,,,,source of 100% figure open
+C18,DNA identification,narrowed,EV050,EV107,"""100%"" vs no % stated",unresolved,,,,source of 100% figure open
+C18,DNA identification,narrowed,EV050,EV097,"%-match and tooth ""two profiles"" vs 88.6% exclusion; mixture below interpretation criteria",narrowed,EV097,EV097;EV106;EV107;EV117;EV110;EV119,D035;D007,%-figure resolved; two-profile reading is Allyn's (EV111)
+C18,DNA identification,narrowed,EV041,EV097,85% match and tooth mixture per outside expert vs 88.6% exclusion; mixture below interpretation criteria,narrowed,EV097,EV097;EV106;EV107;EV117;EV110;EV119,D035;D007,%-figure resolved; tooth narrowed
+C19,Hair analysis,narrowed,EV012,EV041,"hair results ""revealed little"" vs specific non-predator claim",narrowed,,EV096;EV086,D034;D036,species unidentified; human hairs also present (EV096)
+C19,Hair analysis,narrowed,EV012,EV051,"hair results ""revealed little"" vs specific non-predator claim",narrowed,,EV096;EV086,D034;D036,species unidentified; human hairs also present (EV096)
+C19,Hair analysis,narrowed,EV012,EV054,"hair results ""revealed little"" vs specific non-predator claim",narrowed,,EV096;EV086,D034;D036,species unidentified; human hairs also present (EV096)
+C19,Hair analysis,narrowed,EV041,EV096,"human AND non-human hairs vs ""non-human, not lion""",narrowed,EV096,EV096;EV086,D034;D036,
+C19,Hair analysis,narrowed,EV054,EV096,"species unidentified vs ""not any predatory animal""",narrowed,EV096,EV096;EV086,D034;D036,
+C20,Condition of the jacket,narrowed,EV008,EV033,jacket punctures vs intact / no attack,narrowed,,EV096,D034;D033;D024,CBI: not consistent with torn fabric (EV096); no claw-mark exam
+C20,Condition of the jacket,narrowed,EV008,EV054,jacket punctures vs intact / no attack,narrowed,,EV096,D034;D033;D024,CBI: not consistent with torn fabric (EV096); no claw-mark exam
+C20,Condition of the jacket,narrowed,EV033,EV035,jacket punctures vs intact / no attack,narrowed,,EV096,D034;D033;D024,CBI: not consistent with torn fabric (EV096); no claw-mark exam
+C20,Condition of the jacket,narrowed,EV035,EV054,jacket punctures vs intact / no attack,narrowed,,EV096,D034;D033;D024,CBI: not consistent with torn fabric (EV096); no claw-mark exam
+C21,Clothing worn and items not recovered,narrowed,EV041,EV054,lists of items not recovered differ,narrowed,,EV104,D028;D024,
+C22,Length of the trail,unresolved,EV002,EV040,trail length 11 mi vs 10.4 mi,unresolved,,,,
+C23,Family and volunteer access to the trail,narrowed,EV013,EV045,threatened with arrest vs taken up the trail by Nelson,narrowed,EV013,EV076;EV077,D028;D030;D031,escort recorded (EV076); no threat recorded
+C23,Family and volunteer access to the trail,narrowed,EV045,EV076,threatened with arrest vs escorted to LSP,narrowed,EV076,EV076;EV077,D028;D030;D031,
+C23,Family and volunteer access to the trail,narrowed,EV013,EV041,threatened with arrest vs taken up the trail by Nelson,narrowed,EV013,EV076;EV077,D028;D030;D031,escort recorded (EV076); no threat recorded
+C23,Family and volunteer access to the trail,narrowed,EV041,EV076,threatened with arrest vs escorted to LSP,narrowed,EV076,EV076;EV077,D028;D030;D031,
+C24,Mesa Verde sighting and the Fort Collins woman,narrowed,EV025,EV047,Mesa Verde lead: nothing panned out vs ignored,narrowed,EV025,EV089;EV103,D015;D020,lead checked (EV089)
+C24,Mesa Verde sighting and the Fort Collins woman,narrowed,EV047,EV089,lead checked vs ignored by authorities,narrowed,EV089,EV089;EV103,D015;D020,
+C25,Arlyn Atadero's location in 1999,unresolved,EV002,EV041,Arlyn co-owner of resort vs in California,unresolved,,,,
+C26,Who noticed the pants turned right side out,unresolved,EV041,EV054,who noticed the pants: Allyn vs grandfather,unresolved,,,,
+C27,Who first called the Sheriff,unresolved,EV044,EV101,manager called immediately vs told calling was the father's job,unresolved,,,,
+C27,Who first called the Sheriff,unresolved,EV003,EV101,resort manager already called vs police not called,unresolved,,,,
+C27,Who first called the Sheriff,unresolved,EV003,EV055,"reported 14:19 vs ~4 p.m. 911 call (GS-added, verify)",unresolved,,,,
+C28,"Description of the clothing, 1999 vs 2003",unresolved,EV095,EV104,1999 vs 2003 clothing colours,unresolved,,,,family identified 2003 items (E028)
+C29,Shoe size and brand,unresolved,EV092,EV104,shoe size/brand 1999 vs 2003,unresolved,,,,
+C29,Shoe size and brand,unresolved,EV095,EV104,shoe size/brand 1999 vs 2003,unresolved,,,,
+C29,Shoe size and brand,unresolved,EV008,EV092,shoe size/brand 1999 vs 2003,unresolved,,,,
+C29,Shoe size and brand,unresolved,EV008,EV095,shoe size/brand 1999 vs 2003,unresolved,,,,
+C30,Where Jaryd was last seen,narrowed,EV061,EV068,last-seen place (marker/campsite 3 vs Campsite #2),narrowed,EV068,EV068;EV070,D018;D028,official LSP Campsite #2
+C30,Where Jaryd was last seen,narrowed,EV061,EV070,last-seen place (marker/campsite 3 vs Campsite #2),narrowed,EV070,EV068;EV070,D018;D028,official LSP Campsite #2
+C30,Where Jaryd was last seen,narrowed,EV065,EV068,last-seen place (marker/campsite 3 vs Campsite #2),narrowed,EV068,EV068;EV070,D018;D028,official LSP Campsite #2
+C30,Where Jaryd was last seen,narrowed,EV065,EV070,last-seen place (marker/campsite 3 vs Campsite #2),narrowed,EV070,EV068;EV070,D018;D028,official LSP Campsite #2
+C31,Number of people who started the hike,unresolved,EV060,EV061,8 adults vs 11 group members,unresolved,,,,
+C32,Melanie Horn's early encounter,unresolved,EV061,EV101,Horn ~11:00 group already searching near campsites 7-8 vs later/lower last sighting,unresolved,,,,
+C32,Melanie Horn's early encounter,unresolved,EV064,EV101,Horn ~11:00 group already searching near campsites 7-8 vs later/lower last sighting,unresolved,,,,
+C32,Melanie Horn's early encounter,unresolved,EV066,EV101,Horn ~11:00 group already searching near campsites 7-8 vs later/lower last sighting,unresolved,,,,
+C33,Seaux/Larreau's track site vs the clothing site,unresolved,EV054,EV078,clothing within 35 ft of Seaux site vs D002 placement of his prints,unresolved,,,,D002 does not support 35 ft; no clothing GPS
+C33,Seaux/Larreau's track site vs the clothing site,unresolved,EV054,EV079,clothing within 35 ft of Seaux site vs D002 placement of his prints,unresolved,,,,D002 does not support 35 ft; no clothing GPS
+C33,Seaux/Larreau's track site vs the clothing site,unresolved,EV046,EV078,clothing within 35 ft of Seaux site vs D002 placement of his prints,unresolved,,,,D002 does not support 35 ft; no clothing GPS
+C33,Seaux/Larreau's track site vs the clothing site,unresolved,EV046,EV079,clothing within 35 ft of Seaux site vs D002 placement of his prints,unresolved,,,,D002 does not support 35 ft; no clothing GPS
+C36,The contaminated scent article,narrowed,EV041,EV075,scent article: father's underwear vs shorts,narrowed,EV075,EV075,D028;D031,
+C39,Who found the remains,unresolved,EV010,EV094,remains found by LCSAR members vs NecroSearch/DOW/CPN team,unresolved,,,,
+C40,The Texas lab's result vs NCMEC's call,unresolved,EV114,EV115,"lab ""efforts exhausted"" vs NCMEC ""It's him!"" next day",unresolved,,,,both from Allyn's account (D007)
