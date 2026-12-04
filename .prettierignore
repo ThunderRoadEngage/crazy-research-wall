@@ -1,0 +1,7 @@
+seed/
+docs/seed-mapping/
+pnpm-lock.yaml
+dist/
+coverage/
+# Reviewed prose and decision records are not auto-reformatted.
+**/*.md

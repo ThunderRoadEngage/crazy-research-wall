@@ -2,3 +2,14 @@
 # Full Larimer County Sheriff's report: contains private addresses, phones, DOBs. Never commit.
 seed/atadero/_raw/sheriff_report_*
 __pycache__/
+
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local environment (commit .env.example only)
+.env
+.env.*
+!.env.example
