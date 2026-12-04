@@ -1,6 +1,6 @@
 # Jaryd Atadero: seed dataset (Crazy Research Wall)
 
-**FROZEN 2026-12-04 (America/Chicago).** Proposals (a), (b), (d) and (e) are applied. Final counts: 238 entities, 355 relationships, 129 evidence rows, 40 contradictions, and 187 contradiction pairs (20 of them withdrawn and out of active analysis). `book-p137.jpg` and `book-p138.jpg` are in `media/` (added 2026-12-04). Post-freeze fixes, 2026-12-04: C21 marked withdrawn (CanAm excluded per Mystic; can be reinstated later); remaining semicolon key=value property delimiters converted to `|`, and the build now rejects `;` as a property delimiter. Do not change the loadable CSVs without unfreezing.
+**FROZEN 2026-12-04 (America/Chicago).** Proposals (a), (b), (d) and (e) are applied. Final counts: 238 entities, 355 relationships, 129 evidence rows, 40 contradictions, and 187 contradiction pairs (20 of them withdrawn and out of active analysis). `book-p137.jpg` and `book-p138.jpg` are in `media/` (added 2026-12-04). Post-freeze fixes, 2026-12-04: C21 marked withdrawn (CanAm excluded per Mystic; can be reinstated later); remaining semicolon key=value property delimiters converted to `|`, and the build now rejects `;` as a property delimiter. Later the same day: P003 and X002 leftover semicolon fragments were split into keyed properties (`note=` and `label=`/`condition=`/`lab_note=`). Do not change the loadable CSVs without unfreezing.
 
 Built 2026-11-23 (America/Chicago) by Research Analyst for SuperBot and Mystic.
 

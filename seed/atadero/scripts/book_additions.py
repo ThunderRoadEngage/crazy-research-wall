@@ -6,7 +6,7 @@ setE("D007","Book: Missing: When the Son Sets: The Jaryd Atadero Story (Allyn & 
      "year=2017;isbn=978-1542751391;pages_cited=137-138, 316-318, 320 (Kindle screenshots from user)",
      "Primary source for TRE docs. p.320 contains Allyn's account of the 2014 Technical Associates result and the start of 'A Sister's Perspective' by Josallyn Atadero.")
 e=getE("O017"); e[4]="Final confirming DNA work per D007 p.320 (Jan 2014) and TRE2. Book also says Allyn later learned the firm did a DNA test for Kobe Bryant years before; not verified, not used."
-setE("P003",None,"role=sister;age_1999=6;co-contributor to D007 ('A Sister's Perspective')",None)
+setE("P003",None,"role=sister|age_1999=6|note=co-contributor to D007 ('A Sister's Perspective')",None)
 ent("P080","Person","Marc (surname unknown)","role=Technical Associates staff (DNA)","Named only by first name in D007 p.320.")
 ent("E042","Event","Technical Associates phones Allyn with DNA result (2014-01-22)","date=2014-01-22;result='beyond a reasonable doubt, it was Jaryd' (per Allyn);percentage=none stated","Allyn's account in D007 p.320. Not in the Sheriff's report (case closed 2004-12-20).")
 n["marc_emp"]=rel("P080","O017","EMPLOYED_BY","2014","speculative",0.6)

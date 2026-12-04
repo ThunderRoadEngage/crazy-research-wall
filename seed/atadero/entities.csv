@@ -1,7 +1,7 @@
 id,type,name,properties,notes
 P001,Person,Jaryd J. Atadero,role=victim|born=1996-01-02|age_at_disappearance=3|hometown=Littleton CO|weight_1999=35 lb (per DOW/AP)|last_seen=1999-10-02,Child victim. Treat respectfully.
 P002,Person,Allyn J. Atadero,role=father|born=1958|died=2025-04-15|occupation=physical education teacher (Littleton; later Falcon Bluffs MS)|1999=co-owner Poudre River Resort,Father; author of two books on the case; advocate for outdoor safety and Colorado AMBER Alert. Deceased 2025.
-P003,Person,Josallyn Atadero,role=sister|age_1999=6;co-contributor to D007 ('A Sister's Perspective'),Was on the hike; returned safely. Living family member - public role only.
+P003,Person,Josallyn Atadero,role=sister|age_1999=6|note=co-contributor to D007 ('A Sister's Perspective'),Was on the hike; returned safely. Living family member - public role only.
 P004,Person,Arlyn Atadero,role=uncle (Allyn's twin)|1999=co-owner Poudre River Resort|later=retired school administrator,Co-author credit on 'Missing: When the Son Sets' per TRE1 citations.
 P005,Person,Stacie Mckissick,role=mother,Divorced from Allyn; quoted in CBS 1999. Living family member - public role only.
 P006,Person,Deborah Atadero,role=Allyn's wife (married after 1999),"Quoted in 2019 coverage. Called 'Debbie' in D007 (pp.316, 318); included in her role as Allyn's wife only."
@@ -120,7 +120,7 @@ V001,Vehicle,USAF UH-1N 'Huey' helicopter (F.E. Warren AFB),crashed=1999-10-03,D
 V002,Vehicle,Lama helicopter (GeoSeis),date=1999-10-04,
 V003,Vehicle,Search plane,dates=1999-10-05 to 10-07,
 X001,Object,"Child's tennis shoes, white with blue trim (pair)","found=2003-06-04|brand='2XS Sport' (CBI form)|size='11 1/2' (child) per D002 pp.41,89;father described Wal-Mart 'Tarzan' style (p.52);1999 description 'size child's 10' (p.48)",See C29.
-X002,Object,"Fleece pullover, brown/buckskin with southwestern pattern",found=2003-06-04;label 'Capet Club' per CBI form (p.89);holes;CBI: damage not consistent with torn fabric (p.91),"1999 descriptions: 'yellow and grey southwest design' (p.22), 'brownish yellow southwest fleece' (p.48)."
+X002,Object,"Fleece pullover, brown/buckskin with southwestern pattern",found=2003-06-04|label='Capet Club' per CBI form (p.89)|condition=holes|lab_note=CBI: damage not consistent with torn fabric (p.91),"1999 descriptions: 'yellow and grey southwest design' (p.22), 'brownish yellow southwest fleece' (p.48)."
 X003,Object,Blue sweatpants with red cuff,found=2003-06-04;one leg missing (p.42);white substance unidentified (p.91),"1999 descriptions said grey sweat pants (pp.22,48); see C28."
 X004,Object,Skull cap fragment,found=2003-06-14|location=crevice under shrub/tree,Human remains; handle respectfully.
 X005,Object,Molar (tooth),"found=2003-06-14;root broken off, appeared to have no marrow (D002 p.43)",CBI: DNA mixture below interpretation criteria (p.93).
