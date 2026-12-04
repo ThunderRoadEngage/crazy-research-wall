@@ -42,6 +42,23 @@ jobs:
           sed -i "s/^NEO4J_PASSWORD=.*/NEO4J_PASSWORD=ci-$(openssl rand -hex 12)/" .env
       - run: pnpm db:up
       - run: pnpm db:check
+      - name: Export CI-only Neo4j env for later steps
+        run: |
+          pw="$(grep '^NEO4J_PASSWORD=' .env | cut -d= -f2-)"
+          echo "::add-mask::$pw"
+          grep '^NEO4J_' .env >> "$GITHUB_ENV"
+      - name: Apply migrations
+        run: pnpm migrate
+      - name: Apply migrations again (must be a no-op)
+        run: |
+          set -o pipefail
+          pnpm migrate | tee /tmp/migrate2.log
+          grep -q '^migrations: 0 applied' /tmp/migrate2.log
+      - name: Integration tests
+        env:
+          # Fail instead of skipping if the database is unreachable.
+          CRW_REQUIRE_DB: '1'
+        run: pnpm test:int
       - name: Neo4j logs on failure
         if: failure()
         run: docker compose --env-file .env -f docker/docker-compose.yml logs neo4j
