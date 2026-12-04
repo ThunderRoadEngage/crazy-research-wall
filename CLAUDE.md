@@ -75,11 +75,11 @@ TypeScript everywhere, strict mode.
 |-------|----------|
 | Monorepo | pnpm workspaces |
 | API | Node.js + official `neo4j-driver` + **Fastify** (or similar). Validate all input with **zod**. Prefer this over stuffing Neo4j calls into Next.js route handlers. |
-| Web | Vite + React + TypeScript. Graph wall: **xyflow/React Flow** *or* **Sigma.js / graphology**. Decision is open — see tradeoff below. |
+| Web | Vite + React + TypeScript. Graph wall: **xyflow/React Flow** (decided, ADR-014). |
 | Database | Neo4j 5 + Graph Data Science (GDS) plugin via Docker Compose. Use GDS Community algorithms. No Enterprise-only or APOC-only features unless a decision doc says so. |
 | Shared types | `packages/shared` — entity, relationship, evidence, suggestion types. Do not duplicate across apps. |
 
-**Graph viz tradeoff (open decision):** React Flow is better for rich, editable node cards and investigator UX at small/medium scale (typical case graphs: hundreds to low thousands of nodes). Sigma.js / graphology is better for large graphs and WebGL performance. Record the choice in `docs/DECISIONS.md` when it is made; do not swap libraries casually after scaffolding.
+**Graph wall (ADR-014):** React Flow, practicality first. Nodes are editable React cards; a Maltego-style look is fine and any "wall" theme is optional polish. Keep the API graph payload library-agnostic. Cytoscape.js is the fallback if performance becomes a real problem, and a read-only Sigma.js overview view may come later; neither is in scope now.
 
 ### Suggested layout
 

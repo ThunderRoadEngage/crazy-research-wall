@@ -2,7 +2,7 @@
 
 Decisions below were accepted by **Mystic** on **2026-12-01**, with freeze-day amendments and new ADRs accepted on **2026-12-04** (America/Chicago). They close the open questions in the seed-to-schema mapping proposal (`/workspace/crw-proposals/seed-mapping.md`, now v4; earlier versions are kept as `seed-mapping.v1.md`, `seed-mapping.v2.md` and `seed-mapping.v3.md`).
 
-This file is the paste-ready `docs/DECISIONS.md` for the repo. It lives under `/workspace/crw-proposals/` only until Mystic approves a commit. It has not been written into the repository.
+This file is committed as `docs/DECISIONS.md`; the mapping files it references are in `docs/seed-mapping/`.
 
 The Atadero seed is **frozen as of 2026-12-04**. Mapping CSVs (`rel-type-map.csv`, `contradiction-pairs.csv`, `contradiction-topics.csv`, `evidence-locators.csv`) have been regenerated against that freeze (prior copies kept as `*.v2.*`). Items previously marked **Depends on seed freeze** are closed below.
 
@@ -252,6 +252,22 @@ Format for each entry: Status, Date, Decider, Context, Decision, Consequences. S
   8. Fully withdrawn topics in this freeze: C21, C25, C26, C36. Withdrawn pairs also appear inside C01, C05, C07, C18, C19 and C23. All 20 withdrawn pairs cite EV041 and are loaded against the EV041 stub (ADR-012).
 - **Alternatives considered:** Dropping CanAm-only contradictions was rejected. Treating withdrawn as a synonym of resolved was rejected, because it would imply the underlying claim was settled rather than that the source was excluded.
 - **Consequences:** Update `listAllContradictions` (default panel), keep `listUnresolvedContradictions` as the action view (`unresolved` and `narrowed` only), extend `transitionContradictionState` and `checkContradictionIntegrity` to allow `withdrawn`, and sort withdrawn last. Cypher is in seed-mapping.md §5.2.
+
+## ADR-014: Graph wall UI uses React Flow, practicality first
+
+- **Status:** Accepted
+- **Date:** 2026-12-04
+- **Decider:** Mystic
+
+**Context.** The wall must be interactive and editable by hand (drag, connect, edit nodes and links) with an appealing interface. Candidates were React Flow (xyflow), Sigma.js/graphology and Cytoscape.js. A single case is a few hundred nodes.
+
+**Decision.** Build the main graph wall on **React Flow**. Favor practicality and investigator usability over decoration. A Maltego-style look is fine; a literal corkboard or "wall" theme is optional polish only and must never get in the way of usability.
+
+**Consequences.**
+- Nodes are React components (entity cards with type icon, label, status, contested badge and evidence count).
+- If performance becomes a real problem on large cases, Cytoscape.js is the fallback; Mystic accepts drawn shapes instead of cards.
+- A separate read-only Sigma.js overview view (whole network, community detection overlays) may be added later, reading the same API payload. It is not in scope now.
+- The graph payload from the API stays library-agnostic so the view layer can change without schema changes.
 
 ---
 ## Index of earlier questions
