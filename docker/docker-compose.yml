@@ -1,0 +1,51 @@
+# Neo4j 5 (LTS) + Graph Data Science (Community), for local development only.
+#
+#   cp .env.example .env    # then change NEO4J_PASSWORD
+#   pnpm db:up              # docker compose --env-file .env -f docker/docker-compose.yml up -d --wait
+#   pnpm db:check           # prints Neo4j and GDS versions
+#
+# Credentials come only from .env; there is no default password in this file.
+# 5.26 is the Neo4j 5 LTS line; seed-mapping.md needs >= 5.23 for CALL (vars) { ... } scope syntax.
+
+name: crazy-research-wall
+
+services:
+  neo4j:
+    image: neo4j:5.26-community
+    restart: unless-stopped
+    ports:
+      # Bound to localhost only.
+      - '127.0.0.1:7474:7474'
+      - '127.0.0.1:7687:7687'
+    environment:
+      NEO4J_AUTH: '${NEO4J_USER:?set NEO4J_USER in .env}/${NEO4J_PASSWORD:?set NEO4J_PASSWORD in .env}'
+      # Downloads the GDS build matching this Neo4j version on first start (cached in the plugins volume).
+      NEO4J_PLUGINS: '["graph-data-science"]'
+      NEO4J_dbms_security_procedures_unrestricted: 'gds.*'
+      NEO4J_dbms_security_procedures_allowlist: 'gds.*'
+      NEO4J_server_memory_heap_initial__size: '1G'
+      NEO4J_server_memory_heap_max__size: '2G'
+      NEO4J_server_memory_pagecache_size: '1G'
+      # Read by the healthcheck only. Not NEO4J_-prefixed so Neo4j does not treat them as config.
+      HEALTHCHECK_USER: '${NEO4J_USER}'
+      HEALTHCHECK_PASSWORD: '${NEO4J_PASSWORD}'
+    volumes:
+      - neo4j-data:/data
+      - neo4j-logs:/logs
+      - neo4j-plugins:/plugins
+    healthcheck:
+      # Healthy only once Bolt accepts the credentials and GDS is loaded.
+      test:
+        [
+          'CMD-SHELL',
+          'cypher-shell -a bolt://localhost:7687 -u "$$HEALTHCHECK_USER" -p "$$HEALTHCHECK_PASSWORD" "RETURN gds.version()" >/dev/null 2>&1',
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 60s
+
+volumes:
+  neo4j-data:
+  neo4j-logs:
+  neo4j-plugins:

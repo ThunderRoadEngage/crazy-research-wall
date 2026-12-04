@@ -141,21 +141,23 @@ Seed case: **Jaryd Atadero** (disappeared 2 Oct 1999, Big South Trail, Roosevelt
 
 The seed is **frozen as of Dec 4, 2026**: 238 entities, 355 relationships, 129 evidence rows, 40 contradictions (`contradictions.csv`, `contradictions.md`) and 187 contradiction pairs (`contradiction_pairs.csv`: 167 active, 20 withdrawn). Sources include the Larimer County Sheriff's report (D002, sections D015 to D037, page-cited) and the Ataderos' book (D007). Properties use `|` as the delimiter. Do not edit the seed; changes go through Research Analyst and Mystic.
 
-### Commands (TODO until scaffolded)
+### Commands
 
-These are the intended scripts. Names may match package scripts once the monorepo exists. Until then, treat this list as a checklist, not a promise that the commands run.
+Requires Node 22 (`.nvmrc`), pnpm via Corepack (`corepack enable`), and Docker. Copy `.env.example` to `.env` at the repo root and change the password first; compose reads it via `--env-file .env`.
 
 ```bash
-# TODO: scaffold pnpm workspaces, then:
 pnpm install
-pnpm dev                      # API + web; assumes Neo4j is up
+pnpm db:up                    # docker compose --env-file .env -f docker/docker-compose.yml up -d --wait
+pnpm db:check                 # prints Neo4j and GDS versions (RETURN gds.version())
+pnpm dev                      # API (127.0.0.1:3001) + web (127.0.0.1:5173); assumes Neo4j is up
 pnpm --filter api dev
 pnpm --filter web dev
-docker compose -f docker/docker-compose.yml up -d
-pnpm migrate                  # apply packages/cypher/migrations/*.cypher in order
-pnpm seed:atadero             # import seed/atadero/ (idempotent, case-scoped)
 pnpm test
 pnpm lint && pnpm typecheck
+pnpm db:down
+# Not yet implemented:
+pnpm migrate                  # apply packages/cypher/migrations/*.cypher in order (step 2)
+pnpm seed:atadero             # import seed/atadero/ (idempotent, case-scoped)
 ```
 
 ## Start here (Claude Code)
