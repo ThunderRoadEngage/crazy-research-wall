@@ -31,7 +31,8 @@ import {
 const queriesDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'queries');
 
 // Labels and relationship types that hold case data. Each pattern using them must carry caseId.
-const CASE_LABELS = 'Case|Node|Assertion|Evidence|Contradiction|AuditEvent|Media|SeedImport';
+const CASE_LABELS =
+  'Case|Node|Assertion|Evidence|Contradiction|AuditEvent|Media|SeedImport|WallLayout';
 const NODE_PATTERN = new RegExp('\\(\\s*\\w*\\s*:\\s*(' + CASE_LABELS + ')\\b([^)]*)', 'g');
 const REL_PATTERN = /\[\s*\w*\s*:\s*([A-Z_|]+)\s*([^\]]*)\]/g;
 

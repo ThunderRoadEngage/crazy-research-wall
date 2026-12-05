@@ -44,6 +44,7 @@ const CASE_DATA_LABELS = [
   'AuditEvent',
   'SeedImport',
   'StateChange',
+  'WallLayout',
   'Case',
 ];
 

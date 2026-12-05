@@ -6,6 +6,7 @@ Numbered, idempotent `.cypher` files (`001_*.cypher`, `002_*.cypher`, …), appl
 |---|---|
 | `001_constraints.cypher` | Uniqueness constraints: `:Case(caseId)`; `(caseId, id)` on `:Node`, `:Assertion`, `:Evidence`, `:Contradiction`, `:Media`, `:AuditEvent`, `RELATED_TO`, `CONTRADICTS`; `(caseId, importSource)` on `:SeedImport`. |
 | `002_indexes.cypher` | Range indexes: node type/status, assertion status/type, `RELATED_TO` status/type and `RELATED_TO.id`, evidence source/independence group/locator, contradiction state, `CONTRADICTS` pair state and topic, audit target. |
+| `003_wall_layout.cypher` | `(caseId, nodeId)` uniqueness on `:WallLayout` (saved wall card positions, ADR-017). |
 
 Sources: `docs/DECISIONS.md` (ADR-001, ADR-006, ADR-007, ADR-013) and `docs/seed-mapping/seed-mapping.md` §3.1.
 
