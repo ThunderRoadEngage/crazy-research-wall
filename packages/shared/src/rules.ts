@@ -123,3 +123,55 @@ export function contestedStateFor(states: readonly string[]): 'unresolved' | 'na
   if (states.includes('narrowed')) return 'narrowed';
   return null;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Withdrawn label (ADR-013 §2) and corroboration (ADR-010)
+// ---------------------------------------------------------------------------------------------
+
+/** Display label for a withdrawn topic or pair; the label follows the reason (ADR-013 §2). */
+export function withdrawnLabelFor(reason: string | null | undefined): string {
+  if (reason === 'canam_only') return 'withdrawn - CanAm only';
+  return reason ? 'withdrawn - ' + reason.replace(/_/g, ' ') : 'withdrawn';
+}
+
+export interface CorroborationRow {
+  reliability: number | null;
+  independenceGroup: string | null;
+  sourceKey: string | null;
+  sourceUrl: string | null;
+  excluded?: boolean;
+}
+
+/**
+ * Corroboration computed on read (ADR-010 and its 2026-12-04 amendment): a noisy-OR over
+ * distinct independence groups, using the best reliability in each group. The group is the
+ * seed's `independenceGroup`, falling back to `coalesce(independenceGroup, sourceKey, sourceUrl)`.
+ * Excluded stubs never count (ADR-012). Never stored. Pure.
+ */
+export function corroborate(rows: readonly CorroborationRow[]): {
+  independentSources: number;
+  score: number;
+  groups: { group: string; bestReliability: number; rows: number }[];
+} {
+  const groups = new Map<string, { best: number; rows: number }>();
+  for (const r of rows) {
+    if (r.excluded) continue;
+    const g = r.independenceGroup ?? r.sourceKey ?? r.sourceUrl;
+    if (!g) continue;
+    const rel = typeof r.reliability === 'number' ? Math.min(1, Math.max(0, r.reliability)) : 0;
+    const cur = groups.get(g);
+    if (cur) {
+      cur.best = Math.max(cur.best, rel);
+      cur.rows += 1;
+    } else groups.set(g, { best: rel, rows: 1 });
+  }
+  let miss = 1;
+  for (const { best } of groups.values()) miss *= 1 - best;
+  return {
+    independentSources: groups.size,
+    score: Math.round((1 - miss) * 1000) / 1000,
+    groups: [...groups.entries()]
+      .map(([group, v]) => ({ group, bestReliability: v.best, rows: v.rows }))
+      .sort((a, b) => a.group.localeCompare(b.group)),
+  };
+}
