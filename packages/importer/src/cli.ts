@@ -15,7 +15,7 @@ const HELP = `Usage: pnpm import:atadero [options]
   --signed-off-by <name>    ADR-002 sign-off (or env CRW_SEED_SIGNED_OFF_BY)
   --signed-off-at <date>    ISO date on/after 2026-12-01 (or env CRW_SEED_SIGNED_OFF_AT)
   --sign-off-note <text>    optional note stored on the SeedImport
-  --without-signoff         import confirmed rows as suggested (and resolved/narrowed
+  --without-signoff         import confirmed links as suggested (and resolved/narrowed
                             contradictions as unresolved), flagged signOffPending
   --report <path>           write the JSON report to <path>
   --expect-noop             exit 4 unless the run wrote nothing and found no drift

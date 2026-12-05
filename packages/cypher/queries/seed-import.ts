@@ -179,7 +179,7 @@ FOREACH (_ IN CASE WHEN createdNow THEN [1] ELSE [] END |
 )
 RETURN createdNow`,
 
-  /** Audit trail for an import run with --without-signoff (proposed ADR-016). Written once per importSource. */
+  /** Audit trail for an import run with --without-signoff (ADR-016). Written once per importSource. */
   recordUnsignedImport: `
 MATCH (c:Case {caseId: $caseId})
 MERGE (au:AuditEvent {caseId: $caseId, id: $auditId})
@@ -466,6 +466,7 @@ RETURN COUNT { (n:Node {caseId: $caseId}) } AS nodes,
        COUNT { (:Assertion {caseId: $caseId})-[s:SUPPORTED_BY {caseId: $caseId}]->(:Evidence {caseId: $caseId}) } AS assertionSupports,
        COUNT { (:Node {caseId: $caseId})-[s:SUPPORTED_BY {caseId: $caseId}]->(:Evidence {caseId: $caseId}) } AS nodeSupports,
        COUNT { (:SeedImport {caseId: $caseId}) } AS seedImports,
+       COLLECT { MATCH (n:Node {caseId: $caseId}) RETURN n.status } AS nodeStatuses,
        COLLECT { MATCH (a:Assertion {caseId: $caseId}) RETURN a.status } AS assertionStatuses,
        COLLECT { MATCH (k:Contradiction {caseId: $caseId}) RETURN k.state } AS topicStates`,
 
@@ -779,6 +780,7 @@ export interface SeedCaseCounts {
   assertionSupports: number;
   nodeSupports: number;
   seedImports: number;
+  nodeStatuses: Record<string, number>;
   assertionStatuses: Record<string, number>;
   topicStates: Record<string, number>;
 }
@@ -812,6 +814,7 @@ export async function seedCaseCounts(
       assertionSupports: n('assertionSupports'),
       nodeSupports: n('nodeSupports'),
       seedImports: n('seedImports'),
+      nodeStatuses: tally(r.get('nodeStatuses') as unknown[]),
       assertionStatuses: tally(r.get('assertionStatuses') as unknown[]),
       topicStates: tally(r.get('topicStates') as unknown[]),
     };

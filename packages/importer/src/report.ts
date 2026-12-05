@@ -74,6 +74,7 @@ export function formatSummary(r: ImportReport): string {
           ' seedImports=' +
           c.seedImports,
       );
+      out.push('  db node statuses:      ' + kv(c.nodeStatuses));
       out.push('  db assertion statuses: ' + kv(c.assertionStatuses));
       out.push('  db topic states:       ' + kv(c.topicStates));
     }
@@ -103,6 +104,7 @@ export function formatSummary(r: ImportReport): string {
       ' with a gated legal name)',
   );
   out.push('Public role only:        ' + list(f.publicRoleOnly));
+  out.push('Officials by name:       ' + f.publicOfficials.length + ' (ADR-016 §7)');
   out.push('Sensitive media hidden:  ' + f.sensitiveMedia.length);
   out.push('Missing media files:     ' + list(f.missingMedia));
   const dg = f.downgraded;

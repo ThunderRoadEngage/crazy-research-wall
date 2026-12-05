@@ -181,14 +181,13 @@ export async function runImport(opts: RunImportOptions): Promise<ImportReport> {
   }
 
   const needs = findings.needsSignOff;
-  const needCount = needs.nodes + needs.assertions + needs.topics + needs.pairs;
+  // Entities always import as suggested (ADR-016 §6), so only links and contradictions need it.
+  const needCount = needs.assertions + needs.topics + needs.pairs;
   if (opts.signOff.mode === 'missing' && needCount > 0) {
     const msg =
       'Refusing to import: ' +
       needs.assertions +
-      ' links and ' +
-      needs.nodes +
-      ' entities would be confirmed and ' +
+      ' links would be confirmed and ' +
       needs.topics +
       ' contradiction topics (' +
       needs.pairs +

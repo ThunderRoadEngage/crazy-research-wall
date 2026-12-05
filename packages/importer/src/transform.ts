@@ -64,6 +64,21 @@ export const OBJECT_MISFITS: Readonly<Record<string, string>> = {
   X019: 'animal',
 };
 
+/**
+ * ADR-016 §7 (Mystic, 2026-12-04): officials and responders named in D002 show by their recorded
+ * name (ADR-009 §4), even though their seed notes say "displayed by role only". An explicit list,
+ * not a role-text inference, so any other "displayed by role only" person stays gated.
+ */
+export const PUBLIC_OFFICIALS_RESPONDERS: readonly string[] = [
+  ...Array.from({ length: 18 }, (_, i) => 'P0' + String(39 + i)),
+  'P075',
+  'P076',
+  'P077',
+  'P078',
+  'P079',
+];
+const PUBLIC_OFFICIAL_SET = new Set(PUBLIC_OFFICIALS_RESPONDERS);
+
 /** ADR-003 §3: the only listed exact inverse that may be flipped on import. */
 export const ALLOWED_FLIPS: Readonly<Record<string, string>> = { DOCUMENTED_IN: 'DOCUMENTS' };
 
@@ -193,7 +208,7 @@ export function parseSeedDate(raw: string): { start: string | null; circa: boole
 
 export interface PrivacyDecision {
   privacy: 'private_witness' | 'public_role_only' | null;
-  /** Why this privacy was chosen (proposed ADR-016: there is no privacy column yet). */
+  /** Why this privacy was chosen (ADR-016 §7: there is no privacy column). */
   basis: string | null;
   displayName: string | null;
   /** Only when a loadable field provides a legal name; never re-introduced from elsewhere. */
@@ -207,10 +222,12 @@ function capitalize(s: string): string {
 }
 
 /**
- * Decide privacy and the role-first display name for a Person (ADR-009 and its 2026-12-04
- * amendment). The seed has no `privacy` column, so the rule is conservative:
+ * Decide privacy and the display name for a Person (ADR-009, its 2026-12-04 amendment, and
+ * ADR-016 §7). The seed has no `privacy` column, so the rule is conservative:
  * - `name` is already a role label (starts with "Witness", or equals the `role` property, or the
  *   notes say the real name is withheld) -> private_witness, displayName = name, no legalName.
+ * - the id is a listed official or responder (PUBLIC_OFFICIALS_RESPONDERS) -> public, shown by the
+ *   recorded name, nothing gated.
  * - notes say "displayed by role only" -> private_witness, displayName = the role, and the
  *   recorded `name` becomes the gated legalName (it is a loadable field).
  * - notes say "public role only" / "in her role as ... only" -> public_role_only.
@@ -221,6 +238,7 @@ export function decidePrivacy(
   name: string,
   notes: string,
   props: Record<string, string>,
+  id = '',
 ): PrivacyDecision {
   const none: PrivacyDecision = {
     privacy: null,
@@ -253,6 +271,9 @@ export function decidePrivacy(
       aliases,
       aliasKinds,
     };
+  }
+  if (PUBLIC_OFFICIAL_SET.has(id)) {
+    return { ...none, basis: 'official_or_responder_public', aliases, aliasKinds };
   }
   if (/displayed by role only/i.test(notes)) {
     const first = role.split(';')[0]?.trim() ?? '';
@@ -387,6 +408,8 @@ export interface PlanFindings {
   excludedStubs: { id: string; reason: string; citedByPairs: string[] }[];
   privateWitnesses: { id: string; displayName: string; basis: string; legalNameGated: boolean }[];
   publicRoleOnly: string[];
+  /** ADR-016 §7: officials and responders shown by their recorded name. */
+  publicOfficials: string[];
   missingMedia: string[];
   sensitiveMedia: string[];
   downgraded: { nodes: string[]; assertions: string[]; topics: string[]; pairs: string[] };
@@ -463,6 +486,12 @@ export function buildPlan(
   for (const id of Object.keys(OBJECT_MISFITS)) {
     if (entityById.get(id)?.type !== 'Object')
       errors.push('ADR-004 misfit ' + id + ' is not an Object');
+  }
+  for (const id of PUBLIC_OFFICIALS_RESPONDERS) {
+    const e = entityById.get(id);
+    if (e?.type !== 'Person' || !/displayed by role only/i.test(e.notes ?? '')) {
+      errors.push('ADR-016 official/responder ' + id + ' is not a role-only Person in the seed');
+    }
   }
 
   // ---- relationships + rel-type-map ---------------------------------------------------------
@@ -623,7 +652,6 @@ export function buildPlan(
   const supportsAssertion: SeedLink[] = [];
   const supportsNode: SeedLink[] = [];
   const citations: SeedCitation[] = [];
-  const bestReliability = new Map<string, number>();
   const sourceTypes: string[] = [];
   const seenEv = new Set<string>();
 
@@ -703,8 +731,6 @@ export function buildPlan(
       } else {
         if (!entityById.has(target)) errors.push(id + ': supports unknown entity ' + target);
         supportsNode.push({ sourceId: id, targetId: target });
-        if (reliability > (bestReliability.get(target) ?? -1))
-          bestReliability.set(target, reliability);
       }
     }
     const src = mapSource(e.source_url ?? '', e.source_key ?? '');
@@ -738,13 +764,12 @@ export function buildPlan(
     if (!seenEv.has(id)) errors.push('evidence-locators.csv: ' + id + ' not in evidence.csv');
   }
 
-  // ---- nodes (after evidence: entity status uses supporting reliability) ----------------------
+  // ---- nodes ------------------------------------------------------------------------------------
   const nodes: PlannedRow[] = [];
   const misfits: PlanFindings['misfits'] = [];
   const privateWitnesses: PlanFindings['privateWitnesses'] = [];
   const publicRoleOnly: string[] = [];
-  const downgradedNodes: string[] = [];
-  let needsNodes = 0;
+  const publicOfficials: string[] = [];
   for (const e of inputs.entities) {
     const id = e.id ?? '';
     const wallType = SEED_TYPE_TO_WALL[e.type ?? ''];
@@ -757,7 +782,7 @@ export function buildPlan(
       properties.misfit = misfit;
       misfits.push({ id, misfit });
     }
-    const p = decidePrivacy(e.type ?? '', e.name ?? '', e.notes ?? '', parsed);
+    const p = decidePrivacy(e.type ?? '', e.name ?? '', e.notes ?? '', parsed, id);
     if (p.privacy === 'private_witness') {
       privateWitnesses.push({
         id,
@@ -766,14 +791,11 @@ export function buildPlan(
         legalNameGated: p.legalName !== null,
       });
     } else if (p.privacy === 'public_role_only') publicRoleOnly.push(id);
+    else if (p.basis === 'official_or_responder_public') publicOfficials.push(id);
     const isPrivate = p.privacy === 'private_witness';
-    // Proposed rule (seed-mapping §4 [PROPOSED], ADR-016 proposed): confirmed if any supporting
-    // evidence has reliability >= 0.6, else suggested. Confirmed still needs the sign-off.
-    const derived: 'confirmed' | 'suggested' =
-      (bestReliability.get(id) ?? -1) >= 0.6 ? 'confirmed' : 'suggested';
-    if (derived === 'confirmed') needsNodes++;
-    const pending = downgrade && derived === 'confirmed';
-    if (pending) downgradedNodes.push(id);
+    // ADR-016 §6 (Mystic, 2026-12-04): every entity imports as `suggested`; Mystic confirms
+    // entities herself. Entity status needs no sign-off and is never downgraded. It is not
+    // compared on re-import either: after import it is owned by human review, not the seed.
     const label = isPrivate ? (p.displayName ?? id) : (e.name ?? '').trim();
     const nameKey = isPrivate ? 'seedNameSha256' : 'seedName';
     const nameValue = isPrivate ? sha256(e.name ?? '') : (e.name ?? '');
@@ -789,10 +811,8 @@ export function buildPlan(
       aliasKinds: p.aliasKinds.length ? p.aliasKinds : null,
       properties: JSON.stringify(properties),
       notes: blankToNull(e.notes),
-      status: pending ? 'suggested' : derived,
-      signOffPending: pending,
-      seedWallStatus: derived,
-      statusRule: 'supporting_evidence_reliability_gte_0.6',
+      status: 'suggested',
+      statusRule: 'import_default_suggested',
       seedType: e.type ?? '',
       [nameKey]: nameValue,
       seedProperties: e.properties ?? '',
@@ -809,7 +829,6 @@ export function buildPlan(
         seedNotes: blankToNull(e.notes),
         privacy: p.privacy,
       },
-      statusField: { field: 'status', expected: derived, pendingValue: 'suggested' },
       redactCompare: isPrivate,
     });
   }
@@ -838,28 +857,13 @@ export function buildPlan(
     const id = t.contradiction_id ?? '';
     const seed = seedTopics.get(id);
     const wallState = t.wall_state ?? '';
-    let seedStatus = t.seed_status ?? '';
-    let seedStatusLabel = blankToNull(t.seed_topic_state);
+    const seedStatus = t.seed_status ?? '';
+    const seedStatusLabel = blankToNull(t.seed_topic_state);
     if (!seed) errors.push('contradiction-topics.csv: ' + id + ' not in contradictions.csv');
     else {
       if (!eq(seed.title, t.title)) errors.push(id + ': title differs from contradictions.csv');
-      if (!eq(seed.status, t.seed_status)) {
-        // Post-freeze seed fix (seed README, 2026-12-04): C21 was marked withdrawn in the seed
-        // after the mapping CSVs were generated. Tolerated only when the seed label is
-        // `withdrawn` and the mapping's wall state already is `withdrawn` (ADR-013 §5).
-        if (seed.status === 'withdrawn' && wallState === 'withdrawn') {
-          warnings.push(
-            id +
-              ': seed status is withdrawn but contradiction-topics.csv still says ' +
-              t.seed_status +
-              ' (stale mapping label; seed value kept, wall state unchanged)',
-          );
-          seedStatus = 'withdrawn';
-          seedStatusLabel = 'withdrawn';
-        } else {
-          errors.push(id + ': seed_status differs from contradictions.csv');
-        }
-      }
+      if (!eq(seed.status, t.seed_status))
+        errors.push(id + ': seed_status differs from contradictions.csv');
     }
     if (!states.has(wallState)) {
       errors.push(id + ': unknown wall_state ' + wallState);
@@ -946,25 +950,16 @@ export function buildPlan(
     if (pairIds.has(id)) errors.push('contradiction-pairs.csv: duplicate id ' + id);
     pairIds.add(id);
     const seed = seedPairs.get(id);
-    let seedTopicState = blankToNull(p.seed_topic_state);
+    const seedTopicState = blankToNull(p.seed_topic_state);
     if (!seed) errors.push('contradiction-pairs.csv: ' + id + ' not in contradiction_pairs.csv');
     else if (
       !eq(seed.contradiction_id, p.contradiction_id) ||
       !eq(seed.evidence_a, p.evidence_a) ||
       !eq(seed.evidence_b, p.evidence_b) ||
-      !eq(seed.pair_state, p.seed_pair_state)
+      !eq(seed.pair_state, p.seed_pair_state) ||
+      !eq(seed.topic_state, p.seed_topic_state)
     ) {
       errors.push(id + ': contradiction-pairs.csv disagrees with contradiction_pairs.csv');
-    } else if (!eq(seed.topic_state, p.seed_topic_state)) {
-      // Same post-freeze C21 fix as above; tolerated only for a withdrawn topic.
-      if (seed.topic_state === 'withdrawn' && p.wall_topic_state === 'withdrawn') {
-        warnings.push(
-          id + ': seed topic_state is withdrawn; mapping label is stale (seed value kept)',
-        );
-        seedTopicState = 'withdrawn';
-      } else {
-        errors.push(id + ': topic_state differs from contradiction_pairs.csv');
-      }
     }
     const topicId = p.contradiction_id ?? '';
     if (!topicMap.has(topicId)) errors.push(id + ': unknown topic ' + topicId);
@@ -1184,16 +1179,17 @@ export function buildPlan(
     excludedStubs: stubFindings,
     privateWitnesses,
     publicRoleOnly,
+    publicOfficials,
     missingMedia,
     sensitiveMedia,
     downgraded: {
-      nodes: downgradedNodes,
+      nodes: [],
       assertions: downgradedAssertions,
       topics: downgradedTopics,
       pairs: downgradedPairs,
     },
     needsSignOff: {
-      nodes: needsNodes,
+      nodes: 0,
       assertions: needsAssertions,
       topics: needsTopics,
       pairs: needsPairs,
