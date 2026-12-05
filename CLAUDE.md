@@ -46,7 +46,7 @@ Canonical Cypher will live in `packages/cypher/migrations/`. Property names here
 - **Contradictions are nodes with a state (ADR-006, ADR-013):** `unresolved`, `narrowed`, `resolved`, `withdrawn`. Unresolved ones are listed first and never hidden, since exposing where sources disagree is a core goal. A "contested" badge goes only on what a contradiction directly concerns. Resolved and withdrawn ones stay visible as muted chips with no badge; withdrawn are listed last.
 - **Documents and locators (ADR-007):** report sections are Documents `PART_OF` D002 (D029 to D031 under D028); page and section locators live on Evidence.
 - **Media sensitivity (ADR-008):** remains photos are hidden by default, with no thumbnails, export or AI processing, and an audited reveal.
-- **Private witnesses show by role, not name (ADR-009),** with a gated, audited reveal.
+- **Private witnesses show by role, not name (ADR-009),** with a gated, audited reveal. Officials and responders show by name (ADR-016 §7).
 - **Source independence (ADR-010):** corroboration counts distinct `independence_group` values, not rows (all book rows are BOOK; TRE, TRE1 and TRE2 are one group).
 - **Excluded sources (ADR-012):** CanAm (David Paulides) must never be used; the importer rejects evidence or documents from an excluded source.
 
@@ -154,11 +154,12 @@ pnpm dev                      # API (127.0.0.1:3001) + web (127.0.0.1:5173); ass
 pnpm --filter api dev
 pnpm --filter web dev
 pnpm test                     # unit tests only; no database needed
-pnpm test:int                 # integration tests; needs NEO4J_URI/USER/PASSWORD exported (skips if unset or unreachable)
+pnpm test:int                 # integration tests (cypher + importer); needs NEO4J_URI/USER/PASSWORD exported (skips if unset or unreachable)
 pnpm lint && pnpm typecheck
 pnpm db:down
-# Not yet implemented:
-pnpm seed:atadero             # import seed/atadero/ (idempotent, case-scoped)
+pnpm import:atadero --dry-run # parse + validate seed/atadero and docs/seed-mapping; no writes (drift read-only if DB is up)
+pnpm import:atadero --signed-off-by <name> --signed-off-at <YYYY-MM-DD>   # idempotent import into atadero-1999 (--case to override)
+pnpm import:atadero --without-signoff   # imports confirmed rows as suggested (signOffPending); see packages/importer/README.md
 ```
 
 ## Start here (Claude Code)
@@ -170,5 +171,5 @@ pnpm seed:atadero             # import seed/atadero/ (idempotent, case-scoped)
 5. API: cases, graph-for-case, nodes, relationships, evidence, suggestion accept/reject (human-only confirm).
 6. UI: graph wall, entity inspector, evidence panel, then timeline and a suggestion review queue. Sensitive media hidden by default.
 7. Analytics endpoints + UI entry points: contradictions, link prediction, community detection — results written as suggestions.
-8. Build the idempotent importer for `seed/atadero/` following the mapping: record Mystic's sign-off for confirmed links, reject excluded sources, skip `_raw/`, apply media sensitivity and role-first witnesses, and report drift instead of overwriting.
+8. Build the idempotent importer for `seed/atadero/` following the mapping: record Mystic's sign-off for confirmed links, reject excluded sources, skip `_raw/`, apply media sensitivity and role-first witnesses, and report drift instead of overwriting. **Status: built** in `packages/importer` (`pnpm import:atadero`; queries in `packages/cypher/queries/seed-import.ts`). The sign-off mechanism, `--without-signoff`, entity status (every entity imports as `suggested`) and witness privacy (officials and responders by name, private witnesses role-first) are decided in ADR-016 (Accepted 2026-12-04). The first real import uses `--signed-off-by Mystic`.
 9. Keep `docs/DECISIONS.md` updated when a stack or schema choice is closed.

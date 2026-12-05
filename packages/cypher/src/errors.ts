@@ -12,7 +12,10 @@ export type QueryErrorCode =
   | 'NO_OP_TRANSITION'
   | 'INVALID_TRANSITION'
   | 'HUMAN_ACTOR_REQUIRED'
-  | 'STALE_STATUS';
+  | 'STALE_STATUS'
+  | 'SIGN_OFF_REQUIRED'
+  | 'REJECTED_NOT_ALLOWED'
+  | 'IMPORT_INCOMPLETE';
 
 /**
  * Structured error from the query layer. Maps onto the API error body (`code`, `message`,

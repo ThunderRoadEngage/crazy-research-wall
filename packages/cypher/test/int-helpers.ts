@@ -35,7 +35,17 @@ export function randomCaseId(): string {
   return 'int-' + randomBytes(6).toString('hex');
 }
 
-const CASE_DATA_LABELS = ['Node', 'Assertion', 'Evidence', 'Contradiction', 'AuditEvent', 'Case'];
+const CASE_DATA_LABELS = [
+  'Node',
+  'Assertion',
+  'Evidence',
+  'Contradiction',
+  'Media',
+  'AuditEvent',
+  'SeedImport',
+  'StateChange',
+  'Case',
+];
 
 /** Delete only the nodes (and their edges) belonging to the given test case ids. */
 export async function cleanupCases(db: Db, caseIds: readonly string[]): Promise<void> {

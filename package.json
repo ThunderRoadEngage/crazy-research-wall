@@ -10,7 +10,7 @@
     "dev": "pnpm --parallel --filter api --filter web dev",
     "build": "pnpm -r --if-present build",
     "test": "pnpm -r --if-present test",
-    "test:int": "pnpm --filter @crw/cypher test:int",
+    "test:int": "pnpm -r --if-present test:int",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -18,7 +18,8 @@
     "db:up": "docker compose --env-file .env -f docker/docker-compose.yml up -d --wait",
     "db:down": "docker compose --env-file .env -f docker/docker-compose.yml down",
     "db:check": "pnpm --filter @crw/cypher db:check",
-    "migrate": "pnpm --filter @crw/cypher migrate"
+    "migrate": "pnpm --filter @crw/cypher migrate",
+    "import:atadero": "pnpm --filter @crw/importer import:atadero"
   },
   "devDependencies": {
     "@eslint/js": "^9.30.0",
