@@ -9,3 +9,4 @@ export * from './relationships';
 export * from './rules';
 export * from './status';
 export * from './vocabulary';
+export * from './wall';

@@ -4,6 +4,8 @@ import {
   LINK_STATUSES,
   LINK_STATUS_TRANSITIONS,
   contestedStateFor,
+  corroborate,
+  withdrawnLabelFor,
   contradictionStateRank,
   evaluateLinkStatusTransition,
   sortContradictions,
@@ -117,5 +119,44 @@ describe('contradiction ordering (ADR-006, ADR-013)', () => {
     expect(contestedStateFor(['narrowed', 'resolved'])).toBe('narrowed');
     expect(contestedStateFor(['resolved', 'withdrawn'])).toBeNull();
     expect(contestedStateFor([])).toBeNull();
+  });
+});
+
+describe('withdrawnLabelFor (ADR-013 §2)', () => {
+  it('labels CanAm-only withdrawals exactly', () => {
+    expect(withdrawnLabelFor('canam_only')).toBe('withdrawn - CanAm only');
+    expect(withdrawnLabelFor(null)).toBe('withdrawn');
+  });
+});
+
+describe('corroborate (ADR-010)', () => {
+  it('counts distinct independence groups, not rows, and ignores excluded stubs', () => {
+    const r = corroborate([
+      { reliability: 0.6, independenceGroup: 'BOOK', sourceKey: 'BOOK', sourceUrl: null },
+      { reliability: 0.7, independenceGroup: 'BOOK', sourceKey: 'BOOK2', sourceUrl: null },
+      { reliability: 0.9, independenceGroup: 'SR', sourceKey: 'SR', sourceUrl: null },
+      {
+        reliability: 1,
+        independenceGroup: 'CANAM',
+        sourceKey: null,
+        sourceUrl: null,
+        excluded: true,
+      },
+    ]);
+    expect(r.independentSources).toBe(2);
+    // 1 - (1 - 0.7) * (1 - 0.9) = 0.97
+    expect(r.score).toBeCloseTo(0.97, 3);
+    expect(r.groups).toEqual([
+      { group: 'BOOK', bestReliability: 0.7, rows: 2 },
+      { group: 'SR', bestReliability: 0.9, rows: 1 },
+    ]);
+  });
+
+  it('falls back to sourceKey then sourceUrl, and is 0 with no evidence', () => {
+    expect(
+      corroborate([{ reliability: 0.5, independenceGroup: null, sourceKey: null, sourceUrl: 'u' }])
+        .groups[0]?.group,
+    ).toBe('u');
+    expect(corroborate([])).toEqual({ independentSources: 0, score: 0, groups: [] });
   });
 });

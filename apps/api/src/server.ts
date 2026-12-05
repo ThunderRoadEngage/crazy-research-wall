@@ -1,6 +1,7 @@
 import { checkDatabase, createDriver, loadRootEnv } from '@crw/cypher';
 import { buildApp } from './app';
 import { loadConfig } from './config';
+import { createWallService } from './wall-service';
 
 loadRootEnv();
 const config = loadConfig();
@@ -8,6 +9,7 @@ const driver = createDriver(config);
 
 const app = buildApp({
   checkDatabase: () => checkDatabase(driver, config.NEO4J_DATABASE),
+  wall: createWallService({ driver, database: config.NEO4J_DATABASE }),
   logLevel: config.LOG_LEVEL,
 });
 

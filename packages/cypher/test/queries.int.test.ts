@@ -58,7 +58,11 @@ describe.skipIf(!db)('integration (Neo4j)', () => {
     it('is idempotent and records every migration', async () => {
       const second = await runMigrations(d.driver, { database: d.database });
       expect(second.applied).toEqual([]);
-      expect(second.skipped).toEqual(['001_constraints.cypher', '002_indexes.cypher']);
+      expect(second.skipped).toEqual([
+        '001_constraints.cypher',
+        '002_indexes.cypher',
+        '003_wall_layout.cypher',
+      ]);
       expect(
         await count(
           "MATCH (m:Migration) WHERE m.id IN ['001', '002'] AND m.checksum IS NOT NULL AND m.appliedAt IS NOT NULL RETURN count(m) AS n",

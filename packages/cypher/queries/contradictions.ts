@@ -24,7 +24,9 @@ const TOPIC_PROJECTION = `k {
   concerns: COLLECT {
     MATCH (k)-[:CONCERNS {caseId: $caseId}]->(t)
     WHERE t.caseId = $caseId
-    RETURN {id: t.id, kind: head(labels(t)), label: coalesce(t.label, t.type)}
+    RETURN {id: t.id, kind: head(labels(t)),
+            label: CASE WHEN t.privacy = 'private_witness' THEN coalesce(t.displayName, t.label)
+                        ELSE coalesce(t.label, t.type) END}
   },
   pairs: COLLECT {
     MATCH (ea:Evidence {caseId: $caseId})-[x:CONTRADICTS {caseId: $caseId, contradictionId: k.id}]->(eb:Evidence {caseId: $caseId})

@@ -102,6 +102,7 @@ describe('repository migrations', () => {
     expect(migrations.map((m) => m.filename)).toEqual([
       '001_constraints.cypher',
       '002_indexes.cypher',
+      '003_wall_layout.cypher',
     ]);
     for (const m of migrations) {
       for (const s of m.statements) {
