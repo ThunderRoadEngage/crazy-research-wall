@@ -1,7 +1,7 @@
 # Proposal v4: Atadero seed -> Crazy Research Wall schema mapping
 
 **Author:** Graph Specialist · **For:** SuperBot, Claude Code (importer author), Mystic
-**Date:** 2026-12-04 (America/Chicago) · **Status:** Mapping against the **frozen** Atadero seed of 2026-12-04, with Mystic's decisions of 2026-12-01 and 2026-12-04 applied. Not committed anywhere. Earlier versions are kept as `seed-mapping.v1.md`, `seed-mapping.v2.md` and `seed-mapping.v3.md`. The decision record is `/workspace/crw-proposals/docs/DECISIONS.md` (ADR-001–ADR-013).
+**Date:** 2026-12-04 (America/Chicago) · **Updated:** 2026-12-05 (America/Chicago) to match accepted ADR-016 and the importer. · **Status:** Mapping against the **frozen** Atadero seed of 2026-12-04, with Mystic's decisions of 2026-12-01 and 2026-12-04 (including ADR-016) applied. Earlier versions are kept as `seed-mapping.v1.md`, `seed-mapping.v2.md` and `seed-mapping.v3.md`. The decision record is `docs/DECISIONS.md` (ADR-001–ADR-016).
 
 **Based on:** the **frozen, uncommitted working tree** of `seed/atadero/` on top of `802e02c`. I did not pull, reset, check out, edit, commit or push anything in the repo.
 - **Files read:** `README.md`, `contradictions.md`, `contradictions.csv`, `contradiction_pairs.csv`, `entities.csv`, `relationships.csv`, `evidence.csv`, `media.csv`, and `seed/atadero/scripts/` (`build.py`, `sr_additions.py`, `book_additions.py`, and the other scripts in that folder). Media filenames were checked on disk; file contents of remains photos were not viewed.
@@ -69,7 +69,7 @@ The seed was frozen on 2026-12-04 (America/Chicago). Mapping CSVs have been rege
 
 1. **Verified freeze counts match SuperBot:** 238 entities, 355 relationships, 129 evidence, 40 contradictions, 187 pairs (167 active + 20 withdrawn). Versus the v3/pre-freeze tree: CanAm dropped P027, O013, D014 and R132–R134; R113–R115 are gone; EV121–EV130 are new.
 2. **CanAm is an excluded source (ADR-012).** EV041, P027, O013, D014 and R132–R134 are absent from the loadable seed. The importer rejects any row with an excluded source key and fails closed. Withdrawn pairs that still cite EV041 load against an excluded stub (`excluded: true`); the stub cannot support assertions or enter corroboration.
-3. **Withdrawn is a first-class state (ADR-013).** Topics and pairs may be `unresolved | narrowed | resolved | withdrawn`. Withdrawn items stay visible as a muted chip labelled "withdrawn - CanAm only", with no contested badge, listed last. Fully withdrawn: C25, C26, C36, and **C21** (seed still says active/narrowed; the only pair is withdrawn, so the wall rolls it up). Additional withdrawn pairs sit inside C01, C05, C07, C18, C19 and C23 (20 pairs in all).
+3. **Withdrawn is a first-class state (ADR-013).** Topics and pairs may be `unresolved | narrowed | resolved | withdrawn`. Withdrawn items stay visible as a muted chip labelled "withdrawn - CanAm only", with no contested badge, listed last. Fully withdrawn: C25, C26, C36, and **C21** (the seed and the mapping both mark C21 and CP144 `withdrawn` after the post-freeze alignment). Additional withdrawn pairs sit inside C01, C05, C07, C18, C19 and C23 (20 pairs in all).
 4. **`independence_group` is consumed, not hard-coded (ADR-010 amendment).** TRE, TRE1 and TRE2 share `TRE` (18 rows). All 14 book rows are `source_key=BOOK` and `independence_group=BOOK` (BOOK2 is merged). CanAm is not a group.
 5. **Locator and section columns are present and consumed (ADR-007).** `evidence-locators.csv` covers all 129 rows; 71 have a locator or section. D029–D031 already `PART_OF` D028. No loadable `source_url` points at `_raw/`.
 6. **Q17 / Q18 closed.** EV121–EV130 are in the seed. C34, C35, C37 and C38 have pairs. All inferred pairs are approved and are not flagged.
@@ -110,7 +110,7 @@ Rules carried over from v1:
   - It applies seed changes only to `seed*` fields.
   - A human (or a `REVISION_OF` / status-transition path, ADR-005) decides what changes on the wall.
 
-**Accepted (ADR-002, 2026-12-01).** Confirmed seed links import as `confirmed`, with Mystic's sign-off recorded. Disputed and speculative links start as `disputed` and `suggested`. `createdBy` is `'investigator'`; `importSource` is `'seed/atadero@<commit>'`. The named import query fails closed if it would write `confirmed` (or a contradiction as `resolved` / `narrowed`) without `$signedOffBy` and `$signedOffAt`.
+**Accepted (ADR-002, 2026-12-01).** Confirmed seed links import as `confirmed`, with Mystic's sign-off recorded. Disputed and speculative links start as `disputed` and `suggested`. `createdBy` is `'investigator'`; `importSource` is pinned to the frozen seed commit, `'seed/atadero@b110bad'` (ADR-016). The named import query fails closed if it would write `confirmed` (or a contradiction as `resolved` / `narrowed`) without `$signedOffBy` and `$signedOffAt`.
 
 ```cypher
 // recordSeedSignOff($caseId, $importSource, $signedOffBy, $signedOffAt, $note)
@@ -125,7 +125,7 @@ MERGE (c)-[:SIGNED_OFF {caseId: $caseId}]->(s)
 RETURN s.importSource AS importSource, s.signedOffBy AS signedOffBy, s.signedOffAt AS signedOffAt
 ```
 
-The first import of the frozen seed should pass `$signedOffBy = 'Mystic'` and a `$signedOffAt` on or after 2026-12-01. `importAssertions` (v1 §3.2) is unchanged except that it requires those two parameters whenever any `$rows` item has `status: 'confirmed'`, and it copies `importSource` onto each assertion as before. Add the same guard to `importContradictionTopics`.
+The first real import of the frozen seed uses `--signed-off-by Mystic` (or `$signedOffBy = 'Mystic'`) and `--signed-off-at` / `$signedOffAt` on or after 2026-12-01 (ADR-016). `importAssertions` (v1 §3.2) is unchanged except that it requires those two parameters whenever any `$rows` item has `status: 'confirmed'`, and it copies `importSource` onto each assertion as before. Add the same guard to `importContradictionTopics`.
 
 ## 2. Relationship types → `:RELATED_TO {type}` (85 types)
 
@@ -411,7 +411,7 @@ This replaces the v3 corroboration query. The rest of §3.5 (sync check, status 
 
 **Single-source links:** 291 of the 355 links rest on one evidence row. The 'single-source' UI flag stays useful.
 
-**Entity status [PROPOSED]:** `confirmed` if the node has any supporting evidence with reliability ≥ 0.6, else `suggested`. Recalculate at import; D014 (and P027, O013) no longer exist. D002 has 0.9 evidence and stays `confirmed`.
+**Entity status (ADR-016, accepted 2026-12-04):** every entity imports as `suggested` (`statusRule: 'import_default_suggested'`). Mystic confirms entities herself. The earlier proposed rule (confirmed if any supporting evidence has reliability ≥ 0.6) is dropped. Entity status needs no sign-off and is not compared on re-import. Link statuses are unchanged: confirmed only with the sign-off.
 
 ### 4.1 Excluded sources (ADR-012)
 
@@ -488,7 +488,7 @@ RETURN a.id AS id, 'assertion_supported_by_excluded_stub' AS problem
 - `state` / `pairState`: `unresolved | narrowed | resolved | withdrawn`.
 - `unresolved → narrowed → resolved`, and `narrowed | resolved → unresolved` (reopen). `withdrawn → unresolved` (reinstate, when independent non-excluded evidence appears). `unresolved|narrowed|resolved → withdrawn` is also human and audited.
 - Every change writes a `StateChange`. Nothing is ever deleted.
-- **Seed label mapping:** *Resolved* → `resolved`. *Partly resolved* or *Largely resolved* or seed `narrowed` → `narrowed`. Seed `open` or *Open* (including "likely an error" and "minor") → `unresolved`, keeping `seedStatusLabel: 'open'` (C34, C35). Seed `withdrawn` → `withdrawn`. If every pair of a topic is withdrawn, the wall state is `withdrawn` even when the seed topic is still `active`/`narrowed` (C21).
+- **Seed label mapping:** *Resolved* → `resolved`. *Partly resolved* or *Largely resolved* or seed `narrowed` → `narrowed`. Seed `open` or *Open* (including "likely an error" and "minor") → `unresolved`, keeping `seedStatusLabel: 'open'` (C34, C35). Seed `withdrawn` → `withdrawn`. If every pair of a topic is withdrawn, the wall state is `withdrawn` even when a seed topic is still `active`/`narrowed`. In the frozen seed, C21 and CP144 are `withdrawn` in both the seed and the mapping (aligned 2026-12-04); the roll-up rule remains for any later case.
 - **Analytics** can only *propose* a state change (a suggestion with provenance). It never applies one. Analytics, corroboration and GDS ignore withdrawn pairs and excluded stubs.
 
 **Default visibility rules** (accepted, ADR-006 and ADR-013; API contract; the UI follows):
@@ -654,7 +654,7 @@ Pair-count column is total (unresolved / narrowed / resolved / withdrawn).
 | C18 | DNA identification | narrowed | 13 (2/1/6/4) | EV097, EV106, EV107, EV117, EV110, EV119, D035, D007 | pairs cite EV041 stub |
 | C19 | Hair analysis | narrowed | 5 (0/3/0/2) | EV096, EV086, D034, D036 | pairs cite EV041 stub |
 | C20 | Condition of the jacket | narrowed | 4 (0/4/0/0) | EV096, D034, D033, D024 | — |
-| C21 | Clothing worn and items not recovered | **withdrawn** | 1 (0/0/0/1) | — | withdrawn - CanAm only; seed still says active/narrowed; wall rolls up because the only pair is withdrawn; pairs cite EV041 stub |
+| C21 | Clothing worn and items not recovered | **withdrawn** | 1 (0/0/0/1) | — | withdrawn - CanAm only; seed and mapping both mark C21 / CP144 withdrawn; pairs cite EV041 stub |
 | C22 | Length of the trail | **unresolved** | 1 (1/0/0/0) | — | — |
 | C23 | Family and volunteer access to the trail | narrowed | 4 (0/2/0/2) | EV076, EV077, D028, D030, D031 | pairs cite EV041 stub |
 | C24 | Mesa Verde sighting and the Fort Collins woman | narrowed | 2 (0/2/0/0) | EV089, EV103, D015, D020 | — |
@@ -697,7 +697,7 @@ The rest of v1 section 7 stands: the `atadero-1999` case, seed ids verbatim with
 - Private witnesses show **by role, not by name, by default**. This includes P029 and the other private people named in D002 (hiking-group members, trail users, the fishermen).
 - **P029** is a private witness. The frozen loadable files already present her under a role-first `name`, keep the TRE pseudonym "Janet" as an alias, and withhold the legal name. The importer must not re-introduce a withheld legal name from earlier proposal text, prior seed versions, memory, or `_raw/`.
 - Node properties: `privacy: 'private_witness'`, `legalName`, `displayName` (role-first default title), `aliases` (for P029: `'Janet'`, `aliasKind: 'pseudonym'`), `nameRevealDefault: false`.
-- Living family already marked "public role only" keep `privacy: 'public_role_only'`. Public officials and other public figures are not gated.
+- Living family already marked "public role only" keep `privacy: 'public_role_only'` (P003, P005, P006). Officials and responders named in D002 (P039–P056, P075–P079) show by their recorded name, even though their seed notes say "displayed by role only" (ADR-016 §7). P030, the resort manager known as "Butch", also shows by name. Private witnesses stay role-first.
 - The one CSN member whom the seed deliberately leaves unnamed stays unnamed. The importer must not add a name.
 - Addresses, phone numbers and dates of birth of private people are never imported, stored or displayed.
 - An explicit `privacy` column in entities.csv is still absent and remains a nice-to-have, not a blocker. The rule already applies. If `name` is already a role label, use it as `displayName` and leave `legalName` empty unless a loadable field provides it.
@@ -745,8 +745,8 @@ When `$revealNames` is false, `legalName` and `aliases` are not returned. After 
 Make every step idempotent (MERGE on `(caseId, id)`), never overwrite status, confidence or Evidence on match, and refuse to read anything under `_raw/`. Counts below are the **frozen seed of 2026-12-04**.
 
 1. Migrations (3.1, v1 + v4), including `:SeedImport` / `SIGNED_OFF`, `:ExcludedSource` (or equivalent list), and `excluded` / `withdrawn` properties.
-2. `:Case`, then `recordSeedSignOff` (fails closed without `$signedOffBy` / `$signedOffAt`). Load the excluded-source list (ADR-012).
-3. **238** Nodes (Object → Item; misfits flagged; private witnesses get role-first `displayName` and gated `legalName`; never re-introduce a legal name withheld from the loadable CSVs). Then `importExcludedStubs` for EV041. Then **129** Evidence (append-only; copy `source_key` and `independence_group`; reject any excluded source and fail closed).
+2. `:Case`, then `recordSeedSignOff` (fails closed without `$signedOffBy` / `$signedOffAt`; first real import uses `--signed-off-by Mystic`). Load the excluded-source list (ADR-012).
+3. **238** Nodes, all imported as `suggested` (ADR-016). Object → Item; misfits flagged; officials and responders (P039–P056, P075–P079) and P030 show by name; private witnesses get role-first `displayName` and a gated `legalName` only when the loadable seed provides one (none of the 21 private witnesses in this freeze do); never re-introduce a legal name withheld from the loadable CSVs. Then `importExcludedStubs` for EV041. Then **129** Evidence (append-only; copy `source_key` and `independence_group`; reject any excluded source and fail closed).
 4. Assertions + RELATED_TO for **355** links. Skip R113–R115 and R132–R134 if they ever reappear (safety net; they are absent now). Includes 1 flip (R301) and 2 renamed reserved-name types (R282, R355). Re-parent D029–D031 → D028 only if the seed regresses (it should be a no-op).
 5. `SUPPORTED_BY`: **433** to assertions and **335** to nodes. Never attach `SUPPORTED_BY` to an excluded stub.
 6. Locators: consume evidence.csv `page_locator` and `section` (parsed form in `evidence-locators.csv`). 71 rows have a locator or section, including EV125 → D011.
@@ -762,7 +762,7 @@ Full write-ups are in `/workspace/crw-proposals/docs/DECISIONS.md`.
 
 | # | question | decision |
 |---|---|---|
-| Q1 | Import confirmed links as confirmed, with sign-off? | **Accepted (ADR-002).** Yes. Record `(:SeedImport {signedOffBy, signedOffAt, importSource})`. Disputed → disputed, speculative → suggested. Fail closed without sign-off parameters. |
+| Q1 | Import confirmed links as confirmed, with sign-off? | **Accepted (ADR-002, ADR-016).** Yes. Record `(:SeedImport {signedOffBy, signedOffAt, importSource})` via `--signed-off-by` / `--signed-off-at` (or env). The first real import uses `--signed-off-by Mystic`. Disputed → disputed, speculative → suggested. Fail closed without sign-off. Entities all import as `suggested`. |
 | Q2 | 85-type vocabulary and `qualifier`? | **Accepted (ADR-003)**, including reserved `KNOWS`/`MENTIONED_IN` and attributes `symmetric`, `negative`, `analytic`. |
 | Q3 | Object → Item, with misfits flagged? | **Accepted (ADR-004).** Misfits: X010, X007/X008/X013, X017, X019. |
 | Q8 | Updates without overwriting Evidence? | **Accepted (ADR-005).** Append-only; a superseding claim gets a new id and `REVISION_OF`. |
@@ -770,7 +770,7 @@ Full write-ups are in `/workspace/crw-proposals/docs/DECISIONS.md`.
 | Q11 | Drop R113–R115? | **Accepted (ADR-011).** Closed at freeze: those ids are gone from the seed. The skip/remap is a safety net. |
 | Q12 | Locator and section columns? | **Accepted (ADR-007).** Closed at freeze: `page_locator`, `section` and `source_key` are present and consumed. |
 | Q13 | D029–D031 under D028? | **Accepted (ADR-007).** Closed at freeze: R186–R188 and R182 are in the seed. |
-| Q14 | Private witnesses by role or by name? | **Accepted (ADR-009).** Role first; name reveal gated. Applies to P029; "Janet" is a pseudonym alias. |
+| Q14 | Private witnesses by role or by name? | **Accepted (ADR-009, ADR-016 §7).** Private witnesses (P029 and the other 20) stay role-first; name reveal gated. Officials and responders (P039–P056, P075–P079) and P030 show by recorded name. |
 | Q15 | Badge only what a contradiction concerns? | **Accepted (ADR-006).** |
 | Q16 | Resolved items as a muted chip, no badge? | **Accepted (ADR-006).** |
 | Q19 | BOOK and BOOK2 as one source? | **Accepted (ADR-010)** and now provided by the `independence_group` column (all book rows are `BOOK`; BOOK2 is merged). TRE, TRE1 and TRE2 share `TRE`. CanAm is excluded (ADR-012), not grouped. |
@@ -788,7 +788,7 @@ Full write-ups are in `/workspace/crw-proposals/docs/DECISIONS.md`.
 
 | item | status |
 |---|---|
-| C21 seed status | Seed still marks C21 `active` / `narrowed`, but its only pair is withdrawn. The wall treats C21 as withdrawn (ADR-013). Research Analyst may align the seed; otherwise the importer override stands. |
+| C21 seed status | **Fixed.** The seed's post-freeze fix marks C21 `withdrawn`; mapping rows for C21 / CP144 were aligned on 2026-12-04. The importer has no override or tolerance: any seed-vs-mapping label disagreement fails validation (ADR-016 §9). |
 | Withdrawn pairs also in C05, C19, C23 | SuperBot listed withdrawn points in C01, C07, C18 and C21 (plus fully withdrawn C25, C26, C36). The seed also withdraws pairs in C05, C19 and C23. All 20 are imported as withdrawn. |
 | EV041 stubs | All 20 withdrawn pairs cite EV041, which was dropped. Import the excluded stub (ADR-012); do not resurrect CanAm as usable evidence. |
 | Semicolons in `properties` | **Mostly fixed.** Pipe is the delimiter. L003 is still semicolon-delimited (`area=…;1999_owners=…`), and a few mixed rows start a new `key=` after a semicolon (for example P002's `1999=`). Split on pipes first, then on a semicolon that precedes `key=`. |
@@ -797,7 +797,7 @@ Full write-ups are in `/workspace/crw-proposals/docs/DECISIONS.md`.
 | `book-p137.jpg` / `book-p138.jpg` | Listed in `media.csv` and **present on disk** in this frozen tree, despite SuperBot's missing-file note. Importer still warns rather than fails if a listed file is later absent. |
 | R134 / `source_key` / machine-readable contradictions | **Fixed** (R134 dropped with CanAm; columns and contradiction CSVs emitted). |
 
-No vocabulary gaps remain. No new open questions need Mystic's answer before import, other than recording the ADR-002 sign-off at import time.
+No vocabulary gaps remain. Sign-off at the first real import is `--signed-off-by Mystic` (ADR-016). Pending upgrades after a `--without-signoff` import remain an open item in ADR-016; there is no other mapping question blocking a signed import.
 
 ## 10. Decision record
 
