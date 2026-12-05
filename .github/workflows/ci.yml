@@ -54,7 +54,9 @@ jobs:
           set -o pipefail
           pnpm migrate | tee /tmp/migrate2.log
           grep -q '^migrations: 0 applied' /tmp/migrate2.log
-      - name: Integration tests
+      - name: Integration tests (cypher, importer, API wall routes)
+        # pnpm test:int runs every package's *.int.test.ts, including apps/api, which imports the
+        # seed into random cases with a test-only sign-off and cleans them up afterwards.
         env:
           # Fail instead of skipping if the database is unreachable.
           CRW_REQUIRE_DB: '1'
