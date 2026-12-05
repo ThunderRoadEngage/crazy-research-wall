@@ -2,6 +2,8 @@ import { changeLinkStatus, type Db } from '@crw/cypher';
 import { afterAll, describe, expect, it } from 'vitest';
 import { cleanupCases, connectTestDb, randomCaseId } from '../../cypher/test/int-helpers';
 import {
+  FROZEN_IMPORT_SOURCE,
+  PUBLIC_OFFICIALS_RESPONDERS,
   findRepoRoot,
   isNoop,
   loadSeedInputs,
@@ -72,6 +74,9 @@ describe.skipIf(!db)('Atadero seed import (Neo4j)', () => {
       disputed: 11,
       suggested: 30,
     });
+    // ADR-016 §6: every entity imports as suggested.
+    expect(first.frozenCheck.database.counts?.nodeStatuses).toEqual({ suggested: 238 });
+    expect(first.warnings.filter((w) => /C21|CP144|stale/i.test(w))).toEqual([]);
     expect(first.checks).toEqual({
       assertionSync: [],
       contradictionIntegrity: [],
@@ -99,6 +104,56 @@ describe.skipIf(!db)('Atadero seed import (Neo4j)', () => {
     });
     expect(isNoop(second)).toBe(true);
     expect(second.signOff.seedImportCreated).toBe(false);
+  });
+
+  it('stores privacy per ADR-009 / ADR-016 §7: P029 role-first, officials and P030 by name', async () => {
+    const caseId = newCaseId();
+    expect((await run(caseId, signed)).status).toBe('imported');
+    const node = async (id: string) =>
+      (await scalar(
+        'MATCH (n:Node {caseId: $caseId, id: $id}) RETURN n {.label, .displayName, .legalName, .privacy, .nameRevealDefault, .seedName, .seedNameSha256, .status}',
+        { caseId, id },
+      )) as Record<string, unknown>;
+    const seedName = (id: string) => inputs.entities.find((e) => e.id === id)?.name?.trim();
+    const p029 = await node('P029');
+    expect(p029).toMatchObject({
+      privacy: 'private_witness',
+      legalName: null,
+      nameRevealDefault: false,
+      seedName: null,
+      status: 'suggested',
+    });
+    expect(p029.label).toBe(p029.displayName);
+    expect(typeof p029.seedNameSha256).toBe('string');
+    for (const id of ['P039', 'P079', 'P030']) {
+      expect(await node(id)).toMatchObject({
+        label: seedName(id),
+        privacy: null,
+        displayName: null,
+        legalName: null,
+        seedNameSha256: null,
+        status: 'suggested',
+      });
+    }
+    expect(
+      await scalar(
+        "MATCH (n:Node {caseId: $caseId}) WHERE n.privacy = 'private_witness' RETURN count(n)",
+        { caseId },
+      ),
+    ).toBe(21);
+    expect(
+      await scalar(
+        'MATCH (n:Node {caseId: $caseId}) WHERE n.id IN $ids AND n.privacy IS NULL AND n.label = n.seedName RETURN count(n)',
+        { caseId, ids: [...PUBLIC_OFFICIALS_RESPONDERS] },
+      ),
+    ).toBe(23);
+  });
+
+  it('records importSource pinned to the frozen seed commit when not overridden', async () => {
+    const caseId = newCaseId();
+    const report = await runImport({ caseId, signOff: signed, db, inputs, dryRun: true });
+    expect(report.importSource).toMatch(/^seed\/atadero@b110bad(-dirty)?$/);
+    expect(report.importSource.startsWith(FROZEN_IMPORT_SOURCE)).toBe(true);
   });
 
   it('never overwrites a status changed by a human; reports it as drift', async () => {
@@ -145,16 +200,20 @@ describe.skipIf(!db)('Atadero seed import (Neo4j)', () => {
     const caseId = newCaseId();
     const report = await run(caseId, { mode: 'missing', signOff: null });
     expect(report.status).toBe('refused_no_signoff');
+    expect(report.message).toMatch(/314 links would be confirmed/);
+    expect(report.message).not.toMatch(/entities/);
     expect(await scalar('MATCH (c:Case {caseId: $caseId}) RETURN count(c)', { caseId })).toBe(0);
     expect(await scalar('MATCH (n:Node {caseId: $caseId}) RETURN count(n)', { caseId })).toBe(0);
   });
 
-  it('--without-signoff downgrades confirmed rows; a later signed run does not upgrade them', async () => {
+  it('--without-signoff downgrades confirmed links (not entities); a later signed run does not upgrade them', async () => {
     const caseId = newCaseId();
     const first = await run(caseId, unsigned);
     expect(first.status, first.message).toBe('imported');
     expect(first.findings.downgraded.assertions).toHaveLength(314);
+    expect(first.findings.downgraded.nodes).toEqual([]);
     const counts = first.frozenCheck.database.counts;
+    expect(counts?.nodeStatuses).toEqual({ suggested: 238 });
     expect(counts?.assertionStatuses).toEqual({ suggested: 344, disputed: 11 });
     expect(counts?.topicStates).toEqual({ unresolved: 36, withdrawn: 4 });
     expect(counts?.seedImports).toBe(0);
@@ -175,6 +234,7 @@ describe.skipIf(!db)('Atadero seed import (Neo4j)', () => {
     expect(signedLater.status).toBe('imported');
     expect(signedLater.drift).toEqual([]);
     expect(signedLater.pendingUpgrades.filter((p) => p.kind === 'assertion')).toHaveLength(314);
+    expect(signedLater.pendingUpgrades.filter((p) => p.kind === 'node')).toEqual([]);
     expect(signedLater.frozenCheck.database.counts?.assertionStatuses).toEqual({
       suggested: 344,
       disputed: 11,

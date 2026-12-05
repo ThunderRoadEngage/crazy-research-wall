@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   FROZEN_COUNTS,
+  FROZEN_IMPORT_SOURCE,
+  PUBLIC_OFFICIALS_RESPONDERS,
   buildPlan,
+  computeImportSource,
   checkFrozenCounts,
   decidePrivacy,
   findRepoRoot,
@@ -95,6 +98,32 @@ describe('pure helpers', () => {
       decidePrivacy('Person', 'A', 'Living family member - public role only.', {}).privacy,
     ).toBe('public_role_only');
     expect(decidePrivacy('Person', 'Official', '', { role: 'sheriff' }).privacy).toBeNull();
+    // ADR-016 §7: a listed official/responder is public despite a "role only" seed note.
+    const official = decidePrivacy(
+      'Person',
+      'John Q. Example',
+      'Named in the report; displayed by role only in loadable files.',
+      { role: 'LCSO investigator' },
+      'P039',
+    );
+    expect(official).toMatchObject({
+      privacy: null,
+      basis: 'official_or_responder_public',
+      displayName: null,
+      legalName: null,
+    });
+    // ...but the same note on an unlisted id stays gated.
+    expect(
+      decidePrivacy(
+        'Person',
+        'John Q. Example',
+        'Named in the report; displayed by role only in loadable files.',
+        { role: 'director' },
+        'P073',
+      ),
+    ).toMatchObject({ privacy: 'private_witness', legalName: 'John Q. Example' });
+    // A role-label name stays role-first even if its id were listed.
+    expect(decidePrivacy('Person', 'Witness – x', '', {}, 'P039').privacy).toBe('private_witness');
     expect(decidePrivacy('Location', 'Witness – x', '', {}).privacy).toBeNull();
   });
 });
@@ -244,6 +273,94 @@ describe('plan on the real frozen seed', () => {
       if (n.props.legalName) expect(n.props.label).not.toBe(n.props.legalName);
     }
   });
+
+  it('shows officials and responders by recorded name (ADR-016 §7)', () => {
+    const seedName = (id: string) => real.entities.find((e) => e.id === id)?.name?.trim();
+    expect(PUBLIC_OFFICIALS_RESPONDERS).toHaveLength(23);
+    expect(findings.publicOfficials).toEqual([...PUBLIC_OFFICIALS_RESPONDERS]);
+    for (const id of [...PUBLIC_OFFICIALS_RESPONDERS, 'P030']) {
+      const n = props(plan.nodes, id);
+      expect(n.label, id).toBe(seedName(id));
+      expect(n).toMatchObject({ privacy: null, displayName: null, legalName: null });
+      expect(n.seedName).toBe(real.entities.find((e) => e.id === id)?.name);
+      expect(n.seedNameSha256).toBeUndefined();
+    }
+    expect(props(plan.nodes, 'P039').privacyBasis).toBe('official_or_responder_public');
+    // P030 (the resort manager) was never gated and stays public.
+    expect(props(plan.nodes, 'P030').privacyBasis).toBeNull();
+    // P073 (CSN director) is not on the list; its seed name is already a role label.
+    expect(props(plan.nodes, 'P073')).toMatchObject({
+      privacy: 'private_witness',
+      privacyBasis: 'role_label_name',
+      legalName: null,
+    });
+    expect(findings.privateWitnesses).toHaveLength(21);
+    // Every remaining private witness already has a role label as its seed name.
+    expect(findings.privateWitnesses.filter((p) => p.legalNameGated)).toEqual([]);
+    expect(findings.privateWitnesses.every((p) => p.basis === 'role_label_name')).toBe(true);
+    expect(findings.publicRoleOnly).toEqual(['P003', 'P005', 'P006']);
+  });
+
+  it('imports every entity as suggested, with no sign-off needed (ADR-016 §6)', () => {
+    expect(plan.nodes).toHaveLength(238);
+    for (const n of plan.nodes) {
+      expect(n.props).toMatchObject({
+        status: 'suggested',
+        statusRule: 'import_default_suggested',
+      });
+      expect(n.props.signOffPending).toBeUndefined();
+      expect(n.statusField).toBeUndefined();
+    }
+    expect(findings.countsByKind.nodesByStatus).toEqual({ suggested: 238 });
+    expect(findings.needsSignOff.nodes).toBe(0);
+    expect(findings.downgraded.nodes).toEqual([]);
+  });
+
+  it('has no stale-mapping warning for C21 / CP144', () => {
+    expect(findings.errors).toEqual([]);
+    expect(findings.warnings.filter((w) => /C21|CP144|stale/i.test(w))).toEqual([]);
+    expect(props(plan.topics, 'C21')).toMatchObject({
+      seedStatus: 'withdrawn',
+      seedStatusLabel: 'withdrawn',
+      state: 'withdrawn',
+    });
+    expect(plan.pairs.find((p) => p.id === 'CP144')?.props.seedTopicState).toBe('withdrawn');
+  });
+});
+
+describe('seed vs mapping label disagreements fail validation', () => {
+  it('fails on a topic seed_status that differs from contradictions.csv', () => {
+    const inputs = clone();
+    const row = inputs.topicsMap.find((t) => t.contradiction_id === 'C21') as Record<
+      string,
+      string
+    >;
+    row.seed_status = 'active';
+    const { findings } = buildPlan(inputs, 'signed');
+    expect(findings.errors).toContain('C21: seed_status differs from contradictions.csv');
+    expect(findings.warnings.filter((w) => /stale/i.test(w))).toEqual([]);
+  });
+
+  it('fails on a pair seed_topic_state that differs from contradiction_pairs.csv', () => {
+    const inputs = clone();
+    const row = inputs.pairsMap.find((p) => p.id === 'CP144') as Record<string, string>;
+    row.seed_topic_state = 'narrowed';
+    const { findings } = buildPlan(inputs, 'signed');
+    expect(findings.errors).toContain(
+      'CP144: contradiction-pairs.csv disagrees with contradiction_pairs.csv',
+    );
+  });
+});
+
+describe('importSource', () => {
+  it('is pinned to the frozen seed commit', () => {
+    expect(FROZEN_IMPORT_SOURCE).toBe('seed/atadero@b110bad');
+    const src = computeImportSource(findRepoRoot());
+    expect(src.importSource).toMatch(/^seed\/atadero@b110bad(-dirty)?$/);
+    expect(src.importSource).toBe(
+      src.dirty ? FROZEN_IMPORT_SOURCE + '-dirty' : FROZEN_IMPORT_SOURCE,
+    );
+  });
 });
 
 describe('sign-off modes', () => {
@@ -265,7 +382,9 @@ describe('sign-off modes', () => {
       plan.pairs.filter((t) => ['resolved', 'narrowed'].includes(String(t.props.pairState))),
     ).toHaveLength(0);
     expect(props(plan.topics, 'C21').state).toBe('withdrawn');
-    expect(plan.nodes.filter((n) => n.props.status === 'confirmed')).toHaveLength(0);
+    // Entities are suggested in every mode; --without-signoff has nothing to downgrade there.
+    expect(plan.nodes.every((n) => n.props.status === 'suggested')).toBe(true);
+    expect(findings.downgraded.nodes).toEqual([]);
     for (const rows of [plan.nodes, plan.assertions]) {
       for (const r of rows) expect(r.props.status).not.toBe('rejected');
     }
