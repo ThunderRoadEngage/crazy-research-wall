@@ -1,10 +1,15 @@
 import type { DatabaseInfo } from '@crw/cypher';
 import type { ApiError } from '@crw/shared';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import { toHttpError } from './errors';
+import { registerWallRoutes } from './routes/wall';
+import type { WallService } from './wall-service';
 
 export interface AppDeps {
   /** Returns server and GDS versions; throws if the database is unreachable. */
   checkDatabase: () => Promise<DatabaseInfo>;
+  /** Wall routes (cases, graph, layout, details, edits). Omitted: only health routes exist. */
+  wall?: WallService;
   logLevel?: string;
 }
 
@@ -18,6 +23,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   app.setErrorHandler((err: FastifyError, req, reply) => {
+    const mapped = toHttpError(err);
+    if (mapped) return reply.status(mapped.statusCode).send(mapped.body());
     const status = err.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
     if (status >= 500) req.log.error({ err }, 'request failed');
     const body: ApiError =
@@ -47,6 +54,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       return reply.status(503).send(body);
     }
   });
+
+  if (deps.wall) registerWallRoutes(app, deps.wall);
 
   return app;
 }
