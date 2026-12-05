@@ -303,3 +303,19 @@ Seed-fix items, rechecked against the frozen seed (not ADRs):
 | Seed contradictions machine-readable | **Fixed.** `contradictions.csv` (40) and `contradiction_pairs.csv` (187) are in the seed and are the source of the regenerated mapping CSVs. |
 | `privacy` column | **Still absent.** Role-first names and notes cover the rule for many people; a column would still help. Not a blocker. |
 | C21 seed status vs wall state | **Open seed inconsistency.** The only C21 pair is withdrawn, so the wall treats C21 as withdrawn (ADR-013). The seed still marks the topic `active` / `narrowed`. Recommend Research Analyst align the seed, or leave the importer override in place. |
+
+---
+
+## ADR-015: Neo4j 5.26 Community as the supported baseline (no Enterprise-only features)
+
+- **Status:** Proposed
+- **Date:** 2026-12-04 (America/Chicago)
+- **Decider:** Mystic
+- **Context:** `docker/docker-compose.yml` pins `neo4j:5.26-community` (the Neo4j 5 LTS line) with the GDS Community plugin. CLAUDE.md asks for GDS Community algorithms and no Enterprise-only features unless a decision says so, but no ADR fixed the database edition. Several schema features are Enterprise-only: property existence constraints, node and relationship key constraints, and property type constraints. seed-mapping.md (v1 §3, edition note) already assumed required properties would be enforced outside the database.
+- **Decision:**
+  1. The supported baseline is **Neo4j 5.26 Community** plus **GDS Community**. Everything in `packages/cypher` (migrations, queries, analytics) must run on it.
+  2. Migrations use only Community schema features: single and composite property **uniqueness** constraints on nodes and relationships (relationship uniqueness needs 5.7+), and range indexes on node and relationship properties. `(caseId, id)` composite uniqueness implements ADR-001 §5.
+  3. **Not used:** property existence constraints, node/relationship key constraints, property type constraints, and other Enterprise-only features (role-based access control, multiple user databases, online backup). Required-ness and property types are enforced in the zod schemas in `packages/shared` and in the named, parameterized queries in `packages/cypher`, which validate input and fail closed before any write.
+  4. Cypher may use 5.x syntax available on 5.26 (`COUNT {}` / `COLLECT {}` subqueries, quantified path patterns, `CALL (vars) {}` scope).
+  5. Moving to Enterprise, or to a newer major version, needs a later ADR. Enterprise-only constraints may then be added as new migrations, alongside (not instead of) the zod checks.
+- **Consequences:** The database will not stop a write that omits a required property; only the query layer does. All business writes must therefore go through the named queries (already a hard rule), and integration tests run against the pinned Community image in CI. `packages/cypher/migrations/001_constraints.cypher` carries a header comment stating this.

@@ -85,6 +85,9 @@ importers:
 
   packages/cypher:
     dependencies:
+      '@crw/shared':
+        specifier: workspace:*
+        version: link:../shared
       neo4j-driver:
         specifier: ^5.28.1
         version: 5.28.3
@@ -98,6 +101,9 @@ importers:
       tsx:
         specifier: ^4.20.3
         version: 4.23.15
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@22.20.7)(tsx@4.23.15)
 
   packages/shared:
     dependencies:
