@@ -19,7 +19,7 @@ C17,Where the group went first,active,resolved,resolved,,,,2,0,0,2,0,EV063,D015,
 C18,DNA identification,active,narrowed,narrowed,,,"Withdrawn bullet(s): 85% DNA figure; ""Ohio expert"". withdrawn - sole source was CanAm (excluded per Mystic, 12/1/2026); reinstate if independent evidence emerges",13,2,1,6,4,EV097;EV106;EV107;EV117;EV110;EV119,D035;D007,E018;R112;R358;R359;R360;X004;X005;R117,true
 C19,Hair analysis,active,narrowed,narrowed,,,,5,0,3,0,2,EV096;EV086,D034;D036,X006;E036,true
 C20,Condition of the jacket,active,narrowed,narrowed,,,,4,0,4,0,0,EV096,D034;D033;D024,X002,false
-C21,Clothing worn and items not recovered,active,narrowed,withdrawn,canam_only,withdrawn - CanAm only,"Withdrawn bullet(s): mandible, teeth, and a T-shirt as unrecovered items. withdrawn - sole source was CanAm (excluded per Mystic, 12/1/2026); reinstate if independent evidence emerges",1,0,0,0,1,,,X012;R160;X002;X003,true
+C21,Clothing worn and items not recovered,withdrawn,withdrawn,withdrawn,canam_only,withdrawn - CanAm only,"Withdrawn bullet(s): mandible, teeth, and a T-shirt as unrecovered items. withdrawn - sole source was CanAm (excluded per Mystic, 12/1/2026); reinstate if independent evidence emerges",1,0,0,0,1,,,X012;R160;X002;X003,true
 C22,Length of the trail,active,unresolved,unresolved,,,,1,1,0,0,0,,,L001,false
 C23,Family and volunteer access to the trail,active,narrowed,narrowed,,,,4,0,2,0,2,EV076;EV077,D028;D030;D031,R165;R166;E039,true
 C24,Mesa Verde sighting and the Fort Collins woman,active,narrowed,narrowed,,,,2,0,2,0,0,EV089;EV103,D015;D020,E026;E021;R070,false
