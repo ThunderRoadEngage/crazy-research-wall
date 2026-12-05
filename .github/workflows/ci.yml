@@ -59,6 +59,27 @@ jobs:
           # Fail instead of skipping if the database is unreachable.
           CRW_REQUIRE_DB: '1'
         run: pnpm test:int
+      - name: Import the Atadero seed into a CI-only case (CI test sign-off)
+        run: >-
+          pnpm import:atadero --case ci-atadero
+          --signed-off-by ci-test-signoff --signed-off-at 2026-12-04
+          --report /tmp/import1.json
+      - name: Import the Atadero seed again (must write nothing and report zero drift)
+        run: >-
+          pnpm import:atadero --case ci-atadero
+          --signed-off-by ci-test-signoff --signed-off-at 2026-12-04
+          --report /tmp/import2.json --expect-noop
+      - name: Assert the second import reported zero drift
+        run: |
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync("/tmp/import2.json", "utf8"));
+            const w = r.writes;
+            const ok = r.ok && r.drift.length === 0 && w &&
+              Object.values(w).every((n) => n === 0) &&
+              r.frozenCheck.database.ok === true;
+            console.log("drift:", r.drift.length, "writes:", JSON.stringify(w));
+            if (!ok) process.exit(1);
+          '
       - name: Neo4j logs on failure
         if: failure()
         run: docker compose --env-file .env -f docker/docker-compose.yml logs neo4j
