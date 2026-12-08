@@ -17,14 +17,19 @@ import {
   ReactFlowProvider,
   applyEdgeChanges,
   applyNodeChanges,
+  getViewportForBounds,
   useReactFlow,
+  useStoreApi,
   type EdgeChange,
   type EdgeTypes,
   type NodeChange,
   type NodeTypes,
+  type FitViewOptions,
+  type Viewport,
 } from '@xyflow/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type ContradictionsResponse } from './api';
+import { sameViewport, visibleWallBounds, type Rect } from './wall/bounds';
 import { ContradictionsPanel } from './panels/ContradictionsPanel';
 import { LinkDetailView, NodeDetailView } from './panels/DetailPanel';
 import {
@@ -90,12 +95,21 @@ const NO_ZONES: ReadonlySet<string> = new Set();
 function afterRender(fn: () => void) {
   requestAnimationFrame(() => requestAnimationFrame(fn));
 }
+type FitPadding = NonNullable<FitViewOptions['padding']>;
 const DEFAULT_CASE = 'atadero-1999';
 const ACTOR_KEY = 'crw.actor';
 const SAVE_DEBOUNCE_MS = 600;
 /** Default view (ADR-018 §3): the victim and his direct neighbours, at a readable zoom. */
 const VICTIM_FOCUS = { padding: 0.12, maxZoom: 1, minZoom: 0.6 } as const;
-const FIT_ALL = { padding: 0.04 } as const;
+/**
+ * Fit view / overview: every drawn card, group card and zone header (`visibleWallBounds`), with
+ * a fixed screen margin. The bottom margin clears the status bar.
+ */
+const FIT_ALL = {
+  padding: { top: '28px', right: '28px', bottom: '48px', left: '28px' } satisfies FitPadding,
+} as const;
+/** Selection and contradiction zooms (unchanged from React Flow's fitView options). */
+const FOCUS_NODES = { padding: 0.35, maxZoom: 1.1 } as const;
 
 interface CaseData {
   caseId: string;
@@ -120,6 +134,7 @@ export function App() {
 
 function WallPage() {
   const rf = useReactFlow<WallFlowNode, DisplayFlowEdge>();
+  const rfStore = useStoreApi<WallFlowNode, DisplayFlowEdge>();
   const [cases, setCases] = useState<Case[]>([]);
   const [caseId, setCaseId] = useState<string | null>(initialCaseFromUrl());
   // Collapsed zones, saved per browser and per case in localStorage (ADR-019); never sent to
@@ -206,6 +221,7 @@ function WallPage() {
     if (!caseId) return;
     const ac = new AbortController();
     setData(null);
+    fitTarget.current = null;
     setSelection(null);
     setHighlightId(null);
     setDetail(null);
@@ -308,21 +324,103 @@ function WallPage() {
       : focus.nodeIds;
   }, []);
 
+  // ---- fitting (bounds from the drawn cards, not from React Flow's measured-only fitView) ----
+
+  /**
+   * The viewport set by the last fit-all ("Fit view", Collapse all, Expand all, Re-layout, or the
+   * initial view when there is no victim), and until when its animation runs. While the wall is
+   * still at that viewport, a collapse change refits; any other pan, zoom or focus clears it.
+   */
+  const fitTarget = useRef<{ viewport: Viewport; until: number } | null>(null);
+
+  /** Move the viewport so `bounds` fits. Returns the viewport, or null if nothing to fit. */
+  const fitToBounds = useCallback(
+    (
+      bounds: Rect | null,
+      opts: { padding: FitPadding; minZoom?: number; maxZoom?: number; duration?: number },
+    ): Viewport | null => {
+      const { width, height, minZoom, maxZoom } = rfStore.getState();
+      if (!bounds || !width || !height) return null;
+      const viewport = getViewportForBounds(
+        bounds,
+        width,
+        height,
+        opts.minZoom ?? minZoom,
+        opts.maxZoom ?? maxZoom,
+        opts.padding,
+      );
+      void rf.setViewport(viewport, { duration: opts.duration });
+      return viewport;
+    },
+    [rf, rfStore],
+  );
+
+  /** Fit the whole visible wall: drawn cards and group cards only, measured sizes if known. */
+  const fitAll = useCallback(
+    (duration?: number, current: readonly WallFlowNode[] = nodesRef.current) => {
+      const viewport = fitToBounds(visibleWallBounds(current, viewRef.current.collapsed), {
+        ...FIT_ALL,
+        duration,
+      });
+      fitTarget.current = viewport
+        ? { viewport, until: performance.now() + (duration ?? 0) + 100 }
+        : null;
+    },
+    [fitToBounds],
+  );
+
+  /** Zoom to some cards (focus, selection, contradiction). Leaves fit-all mode. */
+  const fitIds = useCallback(
+    (
+      ids: readonly string[],
+      opts: { padding: FitPadding; minZoom?: number; maxZoom?: number; duration?: number },
+      current: readonly WallFlowNode[] = nodesRef.current,
+    ) => {
+      if (ids.length === 0) return;
+      fitTarget.current = null;
+      fitToBounds(visibleWallBounds(current, viewRef.current.collapsed, new Set(ids)), opts);
+    },
+    [fitToBounds],
+  );
+
+  /** Fit all after React has committed and React Flow has measured (coalesced). */
+  const fitQueued = useRef(false);
+  const scheduleFitAll = useCallback(
+    (duration = 300) => {
+      if (fitQueued.current) return;
+      fitQueued.current = true;
+      afterRender(() => {
+        fitQueued.current = false;
+        fitAll(duration);
+      });
+    },
+    [fitAll],
+  );
+
+  /** Is the wall still showing the last fit-all (or animating to it)? */
+  const atFitView = useCallback(() => {
+    const t = fitTarget.current;
+    if (!t) return false;
+    if (performance.now() <= t.until || sameViewport(rf.getViewport(), t.viewport)) return true;
+    fitTarget.current = null;
+    return false;
+  }, [rf]);
+
   /**
    * Initial view: zoom to the victim focus; a card in a collapsed zone is stood in for by its
    * group card, so a saved collapse state survives a reload. Fit everything if no victim.
    */
   const fitFocus = useCallback(
     (focus: FocusTarget | null, current: readonly WallFlowNode[], duration?: number) => {
-      if (!focus) return rf.fitView({ ...FIT_ALL, duration });
+      if (!focus) return fitAll(duration, current);
       const ids = fitTargetsForView(
         readableFocus(focus, current),
         zoneOfNode,
         viewRef.current.collapsed,
       );
-      return rf.fitView({ nodes: ids.map((id) => ({ id })), ...VICTIM_FOCUS, duration });
+      fitIds(ids, { ...VICTIM_FOCUS, duration }, current);
     },
-    [rf, readableFocus, zoneOfNode],
+    [fitAll, fitIds, readableFocus, zoneOfNode],
   );
 
   // Build elements when case data arrives.
@@ -356,7 +454,7 @@ function WallPage() {
     });
     let raf2 = 0;
     const raf = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => void fitFocus(focus, n));
+      raf2 = requestAnimationFrame(() => fitFocus(focus, nodesRef.current));
     });
     return () => {
       cancelAnimationFrame(raf);
@@ -372,6 +470,16 @@ function WallPage() {
   }, [view]);
 
   // ---- collapsed zones: bundled edges and group cards (ADR-019) -----------------------------
+
+  // A collapse change (toggle, Collapse all / Expand all, group card or bundle click, search or
+  // contradiction auto-expand) refits only if the wall is still at a fit-all overview. A manual
+  // pan or zoom, or a focus / selection / contradiction zoom, is left alone.
+  const lastCollapsed = useRef(collapsed);
+  useEffect(() => {
+    if (lastCollapsed.current === collapsed) return;
+    lastCollapsed.current = collapsed;
+    if (atFitView()) scheduleFitAll(250);
+  }, [collapsed, atFitView, scheduleFitAll]);
 
   const links = useMemo(() => edges.map((e) => (e.data as WallFlowEdge['data'])!.link), [edges]);
   const placement = useMemo(
@@ -560,18 +668,14 @@ function WallPage() {
     [expandZonesFor],
   );
   const onPaneClick = useCallback(() => setSelection(null), []);
+  // A user pan or zoom (programmatic moves have no event) leaves fit-all mode.
+  const onMoveStart = useCallback((event: MouseEvent | TouchEvent | null) => {
+    if (event) fitTarget.current = null;
+  }, []);
 
   const focusNodes = useCallback(
-    (ids: string[]) => {
-      if (ids.length === 0) return;
-      void rf.fitView({
-        nodes: ids.map((id) => ({ id })),
-        padding: 0.35,
-        maxZoom: 1.1,
-        duration: 450,
-      });
-    },
-    [rf],
+    (ids: string[]) => fitIds(ids, { ...FOCUS_NODES, duration: 450 }),
+    [fitIds],
   );
 
   /** Select from the panels: expands the zone(s) holding the node or link ends, then zooms. */
@@ -579,6 +683,8 @@ function WallPage() {
     (kind: 'node' | 'link', id: string) => {
       setSelection({ kind, id });
       if (!data) return;
+      // Leave fit-all mode first, so the collapse change below does not refit over this zoom.
+      fitTarget.current = null;
       expandZonesFor(zonesForSelection({ kind, id }, data.payload.edges, zoneOfNode));
       if (kind === 'node') afterRender(() => focusNodes([id]));
       else {
@@ -601,6 +707,7 @@ function WallPage() {
       const c = data.contradictions.contradictions.find((x) => x.id === id);
       if (!c) return;
       const h = highlightForContradiction(c, data.payload.edges);
+      fitTarget.current = null; // keep the contradiction zoom (see selectEntity)
       expandZonesFor(zonesForContradiction(h, zoneOfNode));
       afterRender(() => focusNodes([...h.nodeIds]));
     },
@@ -669,23 +776,22 @@ function WallPage() {
   );
   /** Focus victim: expands the zones holding the victim and the focus neighbours, then zooms. */
   const focusVictim = useCallback(() => {
-    if (!victimFocus) return void rf.fitView({ ...FIT_ALL, duration: 400 });
+    if (!victimFocus) return scheduleFitAll(400);
     const ids = readableFocus(victimFocus, nodesRef.current);
+    fitTarget.current = null;
     expandZonesFor(zonesHolding(ids, zoneOfNode));
-    afterRender(
-      () => void rf.fitView({ nodes: ids.map((id) => ({ id })), ...VICTIM_FOCUS, duration: 400 }),
-    );
-  }, [rf, readableFocus, victimFocus, expandZonesFor, zoneOfNode]);
+    afterRender(() => fitIds(ids, { ...VICTIM_FOCUS, duration: 400 }));
+  }, [fitIds, scheduleFitAll, readableFocus, victimFocus, expandZonesFor, zoneOfNode]);
 
   const presentZones = useMemo(() => new Set(zoneOfNode.values()), [zoneOfNode]);
   const collapseAll = useCallback(() => {
     updateCollapsed(() => new Set(ZONE_KEYS.filter((k) => presentZones.has(k))));
-    afterRender(() => void rf.fitView({ ...FIT_ALL, duration: 300 }));
-  }, [updateCollapsed, presentZones, rf]);
+    scheduleFitAll();
+  }, [updateCollapsed, presentZones, scheduleFitAll]);
   const expandAll = useCallback(() => {
     updateCollapsed((cur) => (cur.size === 0 ? cur : new Set()));
-    afterRender(() => void rf.fitView({ ...FIT_ALL, duration: 300 }));
-  }, [updateCollapsed, rf]);
+    scheduleFitAll();
+  }, [updateCollapsed, scheduleFitAll]);
 
   const relayout = useCallback(() => {
     if (!data) return;
@@ -706,9 +812,9 @@ function WallPage() {
     );
     queueMicrotask(() => {
       queueSave(moved);
-      void rf.fitView({ ...FIT_ALL, duration: 300 });
     });
-  }, [data, queueSave, rf]);
+    scheduleFitAll();
+  }, [data, queueSave, scheduleFitAll]);
 
   // ---- render -------------------------------------------------------------------------------
 
@@ -790,6 +896,7 @@ function WallPage() {
             onKeyDown={(e) => {
               if (e.key !== 'Enter') return;
               // Enter keeps the zones opened for the hits open after the search is cleared.
+              if (searchHits.length) fitTarget.current = null; // keep the zoom to the hits
               expandZonesFor(searchZones);
               afterRender(() => focusNodes(searchHits));
             }}
@@ -886,11 +993,7 @@ function WallPage() {
           >
             Focus victim
           </button>
-          <button
-            type="button"
-            className="crw-btn crw-btn-small"
-            onClick={() => void rf.fitView({ ...FIT_ALL, duration: 300 })}
-          >
+          <button type="button" className="crw-btn crw-btn-small" onClick={() => fitAll(300)}>
             Fit view
           </button>
           <button
@@ -952,6 +1055,7 @@ function WallPage() {
               onNodeClick={onNodeClick}
               onEdgeClick={onEdgeClick}
               onPaneClick={onPaneClick}
+              onMoveStart={onMoveStart}
               nodesConnectable={false}
               edgesFocusable
               elevateEdgesOnSelect
@@ -961,7 +1065,8 @@ function WallPage() {
               proOptions={{ hideAttribution: false }}
             >
               <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="#cbd5e1" />
-              <Controls showInteractive={false} />
+              {/* Its fit button runs React Flow's measured-only fitView; ours replaces it. */}
+              <Controls showInteractive={false} onFitView={() => fitAll(200)} />
               <MiniMap
                 pannable
                 zoomable
