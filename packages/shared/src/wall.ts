@@ -166,6 +166,27 @@ export const SeedInfo = z.record(z.string(), z.unknown());
 export type SeedInfo = z.infer<typeof SeedInfo>;
 
 /**
+ * One row of a detail panel's history (links and entities). `reason` is null on older rows and on
+ * confirm / card edits without one; rejected and disputed changes always carry one (ADR-018 §2).
+ * For `node.card_edit`, `from` / `to` hold the label only, never notes text (ADR-017 §4).
+ */
+export const AuditEntry = z.object({
+  id: z.string(),
+  action: z.string(),
+  actorKind: z.string(),
+  actorId: z.string(),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+  reason: z.string().nullable(),
+  at: IsoDateTime,
+});
+export type AuditEntry = z.infer<typeof AuditEntry>;
+
+/** Kept for existing imports; same shape as `AuditEntry`. */
+export const LinkAuditEntry = AuditEntry;
+export type LinkAuditEntry = AuditEntry;
+
+/**
  * Node detail. Never carries `legalName` or a hashed seed name (ADR-009): private witnesses show
  * their role-first label; officials and responders show by name (ADR-016 §7).
  */
@@ -195,20 +216,10 @@ export const NodeDetail = z.object({
   contradictions: z.array(ContradictionRef),
   media: z.array(MediaMeta),
   links: z.array(IncidentLink),
+  /** Status changes and card edits on this entity, newest first (ADR-017, ADR-018). */
+  audit: z.array(AuditEntry),
 });
 export type NodeDetail = z.infer<typeof NodeDetail>;
-
-export const LinkAuditEntry = z.object({
-  id: z.string(),
-  action: z.string(),
-  actorKind: z.string(),
-  actorId: z.string(),
-  from: z.string().nullable(),
-  to: z.string().nullable(),
-  reason: z.string().nullable(),
-  at: IsoDateTime,
-});
-export type LinkAuditEntry = z.infer<typeof LinkAuditEntry>;
 
 export const LinkDetail = z.object({
   caseId: CaseId,
@@ -220,7 +231,7 @@ export const LinkDetail = z.object({
   corroboration: Corroboration,
   documents: z.array(SectionRef),
   contradictions: z.array(ContradictionRef),
-  audit: z.array(LinkAuditEntry),
+  audit: z.array(AuditEntry),
 });
 export type LinkDetail = z.infer<typeof LinkDetail>;
 

@@ -10,8 +10,8 @@ import {
   type EntityRef,
   type EvidenceDetail,
   type EvidenceSummary,
+  type AuditEntry,
   type IncidentLink,
-  type LinkAuditEntry,
   type LinkDetail,
   type MediaMeta,
   type NodeDetail,
@@ -168,7 +168,11 @@ COLLECT {
   RETURN {id: m.id, relation: type(r), caption: m.caption, sensitive: coalesce(m.sensitive, false),
           displayDefault: m.displayDefault, sensitivityReason: m.sensitivityReason,
           contentNote: m.contentNote, fileMissing: coalesce(m.fileMissing, false)}
-} AS media`,
+} AS media,
+COLLECT {
+  MATCH (n)-[:HAS_AUDIT_EVENT {caseId: $caseId}]->(ev:AuditEvent {caseId: $caseId})
+  RETURN ev {.id, .action, .actorKind, .actorId, .from, .to, .reason, at: toString(ev.at)}
+} AS audit`,
 
   /** Link detail extras: endpoints, seed fields, contradictions it concerns, status audit. */
   getLinkExtras:
@@ -415,6 +419,25 @@ async function evidenceDetailIn(
   return res.records.map((r) => toEvidenceDetail(r.get('e')));
 }
 
+/**
+ * Audit rows for a detail panel, newest first. Older rows written before a field existed read
+ * back as null (e.g. `reason` on link changes made before ADR-018), so they stay readable.
+ */
+export function toAuditEntries(rows: unknown): AuditEntry[] {
+  return ((rows as Partial<AuditEntry>[] | undefined) ?? [])
+    .map((a) => ({
+      id: String(a.id),
+      action: String(a.action),
+      actorKind: String(a.actorKind),
+      actorId: String(a.actorId),
+      from: a.from ?? null,
+      to: a.to ?? null,
+      reason: a.reason ?? null,
+      at: String(a.at),
+    }))
+    .sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
+}
+
 const DetailInput = CaseScoped.extend({ id: EntityId });
 
 export async function getNodeDetail(
@@ -499,6 +522,7 @@ export async function getNodeDetail(
       contradictions: toContradictionRefs(rec.get('contradictions')),
       media,
       links,
+      audit: toAuditEntries(rec.get('audit')),
     };
   });
 }
@@ -516,18 +540,7 @@ export async function getLinkDetail(
     const extra = (await tx.run(WALL_CYPHER.getLinkExtras, v)).records[0];
     if (!extra) return null;
     const evidence = await evidenceDetailIn(tx, v.caseId, 'Assertion', v.id);
-    const audit = ((extra.get('audit') as LinkAuditEntry[]) ?? [])
-      .map((a) => ({
-        id: a.id,
-        action: a.action,
-        actorKind: a.actorKind,
-        actorId: a.actorId,
-        from: a.from ?? null,
-        to: a.to ?? null,
-        reason: a.reason ?? null,
-        at: a.at,
-      }))
-      .sort((a, b) => b.at.localeCompare(a.at));
+    const audit = toAuditEntries(extra.get('audit'));
     return {
       caseId: v.caseId,
       link: { ...link, unsourced: link.status === 'confirmed' && link.evidenceCount === 0 },

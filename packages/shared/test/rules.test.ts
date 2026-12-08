@@ -3,7 +3,11 @@ import {
   CONTRADICTION_STATES,
   LINK_STATUSES,
   LINK_STATUS_TRANSITIONS,
+  NODE_STATUS_TRANSITIONS,
+  REASON_REQUIRED_STATUSES,
   contestedStateFor,
+  evaluateNodeStatusTransition,
+  reasonRequiredFor,
   corroborate,
   withdrawnLabelFor,
   contradictionStateRank,
@@ -87,6 +91,72 @@ describe('evaluateLinkStatusTransition', () => {
       expectedFrom: 'suggested',
     });
     expect(d).toMatchObject({ ok: false, code: 'STALE_STATUS' });
+  });
+});
+
+describe('evaluateNodeStatusTransition (ADR-018 §1)', () => {
+  it('uses exactly the link transition table', () => {
+    expect(NODE_STATUS_TRANSITIONS).toEqual(LINK_STATUS_TRANSITIONS);
+    for (const from of LINK_STATUSES) {
+      for (const to of LINK_STATUSES) {
+        const d = evaluateNodeStatusTransition({
+          from,
+          to,
+          createdBy: 'investigator',
+          actor: human,
+        });
+        expect(d.ok, from + ' -> ' + to).toBe(NODE_STATUS_TRANSITIONS[from].includes(to));
+        if (!d.ok) expect(d.code).toBe(from === to ? 'NO_OP_TRANSITION' : 'INVALID_TRANSITION');
+      }
+    }
+  });
+
+  it('keeps rejected terminal for entities', () => {
+    for (const to of LINK_STATUSES) {
+      const d = evaluateNodeStatusTransition({
+        from: 'rejected',
+        to,
+        createdBy: 'investigator',
+        actor: human,
+      });
+      expect(d.ok).toBe(false);
+    }
+  });
+
+  it.each(['ai', 'analytics'] as const)('refuses %s actors for every entity change', (kind) => {
+    for (const to of ['confirmed', 'disputed', 'rejected'] as const) {
+      const d = evaluateNodeStatusTransition({
+        from: 'suggested',
+        to,
+        createdBy: 'investigator',
+        actor: { kind, id: 'bot' },
+      });
+      expect(d).toMatchObject({ ok: false, code: 'HUMAN_ACTOR_REQUIRED' });
+      if (!d.ok) expect(d.message).toMatch(/entity status changes require a human/);
+    }
+  });
+
+  it('reports a stale expected status', () => {
+    expect(
+      evaluateNodeStatusTransition({
+        from: 'confirmed',
+        to: 'disputed',
+        createdBy: 'investigator',
+        actor: human,
+        expectedFrom: 'suggested',
+      }),
+    ).toMatchObject({
+      ok: false,
+      code: 'STALE_STATUS',
+      message: 'entity status is confirmed, not suggested',
+    });
+  });
+});
+
+describe('reasonRequiredFor (ADR-018 §2)', () => {
+  it('requires a reason for rejected and disputed only', () => {
+    expect([...REASON_REQUIRED_STATUSES].sort()).toEqual(['disputed', 'rejected']);
+    expect(LINK_STATUSES.filter(reasonRequiredFor).sort()).toEqual(['disputed', 'rejected']);
   });
 });
 

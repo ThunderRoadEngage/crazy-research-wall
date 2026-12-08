@@ -10,6 +10,7 @@ import {
   attachEvidence,
   buildBadgeMaps,
   changeLinkStatus,
+  changeNodeStatus,
   createCase,
   createEvidence,
   createNode,
@@ -61,6 +62,19 @@ describe('named Cypher queries (static checks)', () => {
       }
     },
   );
+
+  it('include the entity status queries (ADR-018) in the static checks', () => {
+    expect(Object.keys(ALL_CYPHER)).toEqual(
+      expect.arrayContaining(['nodes.readNodeForStatusChange', 'nodes.applyNodeStatusChange']),
+    );
+  });
+
+  it('entity status change writes only status / updatedAt / updatedBy, never seed fields', () => {
+    const q = ALL_CYPHER['nodes.applyNodeStatusChange'] ?? '';
+    const sets = [...q.matchAll(/\bn\.(\w+)\s*=/g)].map((m) => m[1]);
+    expect(new Set(sets)).toEqual(new Set(['status', 'updatedAt', 'updatedBy']));
+    expect(q).not.toMatch(/seed\w*\s*=|statusRule\s*=|n\.label\s*=|n\.notes\s*=/);
+  });
 
   it('contain no JS interpolation leftovers', () => {
     for (const [k, q] of entries) {
@@ -117,6 +131,15 @@ describe('fail closed on missing caseId', () => {
       () =>
         changeLinkStatus(noDb, {
           id: 'R1',
+          to: 'confirmed',
+          actor: { kind: 'human', id: 'm' },
+        } as never),
+    ],
+    [
+      'changeNodeStatus',
+      () =>
+        changeNodeStatus(noDb, {
+          id: 'P1',
           to: 'confirmed',
           actor: { kind: 'human', id: 'm' },
         } as never),
@@ -275,6 +298,93 @@ describe('changeLinkStatus (no auto-confirm)', () => {
     expect(out.audit).toEqual(audit);
     expect(out.unsourced).toBe(true);
     expect(out.relationship.provenance?.model).toBe('m');
+  });
+});
+
+describe('reason required for rejected / disputed (ADR-018 §2)', () => {
+  it.each(['rejected', 'disputed'] as const)(
+    'changeLinkStatus and changeNodeStatus refuse %s without a reason before touching the database',
+    async (to) => {
+      const actor = { kind: 'human', id: 'mystic' } as const;
+      await expect(
+        changeLinkStatus(noDb, { caseId: 'c-1', id: 'R1', to, actor }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+      await expect(
+        changeNodeStatus(noDb, { caseId: 'c-1', id: 'P1', to, actor, reason: '  ' }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    },
+  );
+});
+
+describe('changeNodeStatus (human-only entity review, ADR-018)', () => {
+  it.each(['ai', 'analytics'] as const)('refuses %s actors and writes nothing', async (kind) => {
+    const { db, ran } = fakeDb([[{ status: 'suggested', createdBy: 'investigator' }]]);
+    await expect(
+      changeNodeStatus(db, {
+        caseId: 'c-1',
+        id: 'P1',
+        to: 'confirmed',
+        actor: { kind, id: 'bot' },
+      }),
+    ).rejects.toMatchObject({ code: 'HUMAN_ACTOR_REQUIRED' });
+    expect(ran).toHaveLength(1);
+    expect(ran[0]).toMatch(/RETURN n\.status AS status/);
+  });
+
+  it('keeps rejected terminal without writing', async () => {
+    const { db, ran } = fakeDb([[{ status: 'rejected', createdBy: 'investigator' }]]);
+    await expect(
+      changeNodeStatus(db, {
+        caseId: 'c-1',
+        id: 'P1',
+        to: 'confirmed',
+        actor: { kind: 'human', id: 'mystic' },
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
+    expect(ran).toHaveLength(1);
+  });
+
+  it('404s an unknown node', async () => {
+    const { db } = fakeDb([[]]);
+    await expect(
+      changeNodeStatus(db, {
+        caseId: 'c-1',
+        id: 'P9',
+        to: 'confirmed',
+        actor: { kind: 'human', id: 'mystic' },
+      }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('writes status and audit in the same transaction for a human, with the reason', async () => {
+    const audit = { id: 'a1', action: 'node.status_change', from: 'suggested', to: 'disputed' };
+    const n = {
+      id: 'P1',
+      caseId: 'c-1',
+      type: 'Person',
+      label: 'x',
+      status: 'disputed',
+      properties: '{}',
+      createdAt: 't',
+      updatedAt: 't',
+    };
+    const { db, ran } = fakeDb([
+      [{ status: 'suggested', createdBy: 'investigator' }],
+      [{ audit }],
+      [{ n }],
+    ]);
+    const out = await changeNodeStatus(db, {
+      caseId: 'c-1',
+      id: 'P1',
+      to: 'disputed',
+      actor: { kind: 'human', id: 'mystic' },
+      reason: ' EV012 ',
+    });
+    expect(ran[1]).toMatch(/SET n\.status = \$to/);
+    expect(ran[1]).toMatch(/CREATE \(n\)-\[:HAS_AUDIT_EVENT/);
+    expect(ran[1]).toMatch(/action: 'node\.status_change', targetKind: 'Node'/);
+    expect(out.audit).toEqual(audit);
+    expect(out.node.status).toBe('disputed');
   });
 });
 

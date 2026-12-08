@@ -1,9 +1,13 @@
 import {
+  ChangeNodeStatusInput,
   CreateNodeInput,
   EntityId,
   LinkStatus,
   NodeType,
   UpdateNodeInput,
+  evaluateNodeStatusTransition,
+  type AuditEvent,
+  type CreatedBy,
   type NodeProperties,
   type WallNode,
 } from '@crw/shared';
@@ -55,6 +59,27 @@ SET n.label = coalesce($label, n.label),
     n.displayName = coalesce($displayName, n.displayName),
     n.updatedAt = datetime()
 RETURN ` + NODE_PROJECTION,
+
+  /** Read current status and creator inside the write transaction, before deciding (ADR-018). */
+  readNodeForStatusChange: `
+MATCH (n:Node {caseId: $caseId, id: $id})
+RETURN n.status AS status, coalesce(n.createdBy, 'investigator') AS createdBy`,
+
+  /**
+   * Human entity review (ADR-018 §1). Sets only `status`, `updatedAt` and `updatedBy`; seed*
+   * fields, `statusRule`, `notes`, label and privacy are never written. The AuditEvent is created
+   * in the same transaction. `WHERE n.status = $from` makes a concurrent change return 0 rows.
+   */
+  applyNodeStatusChange: `
+MATCH (n:Node {caseId: $caseId, id: $id})
+WHERE n.status = $from
+SET n.status = $to, n.updatedAt = datetime(), n.updatedBy = $actorId
+CREATE (n)-[:HAS_AUDIT_EVENT {caseId: $caseId}]->(ev:AuditEvent {caseId: $caseId, id: $auditId,
+        action: 'node.status_change', targetKind: 'Node', targetId: $id,
+        actorKind: $actorKind, actorId: $actorId, from: $from, to: $to, reason: $reason,
+        at: datetime()})
+RETURN ev {.id, .caseId, .action, .targetKind, .targetId, .actorKind, .actorId, .from, .to, .reason,
+           at: toString(ev.at)} AS audit`,
 } as const;
 
 function parseProperties(raw: unknown): NodeProperties {
@@ -146,5 +171,61 @@ export async function updateNode(db: Db, input: UpdateNodeInput): Promise<WallNo
     const rec = res.records[0];
     if (!rec) throw new QueryError('NOT_FOUND', 'Node not found', { id: v.id });
     return toWallNode(rec.get('n'));
+  });
+}
+
+export interface NodeStatusChangeResult {
+  node: WallNode;
+  audit: AuditEvent;
+}
+
+/**
+ * Change an entity's review status (ADR-018 §1). Enforces the shared status machine
+ * (`evaluateNodeStatusTransition`): human actor only, no auto-confirm, `rejected` terminal. A
+ * reason is required for `rejected` / `disputed` (validated by `ChangeNodeStatusInput`). The
+ * status and an (:AuditEvent {action: 'node.status_change'}) are written in one transaction.
+ */
+export async function changeNodeStatus(
+  db: Db,
+  input: ChangeNodeStatusInput,
+): Promise<NodeStatusChangeResult> {
+  const v = parseInput(ChangeNodeStatusInput, input);
+  return executeWrite(db, async (tx) => {
+    const cur = await tx.run(NODE_CYPHER.readNodeForStatusChange, { caseId: v.caseId, id: v.id });
+    const row = cur.records[0];
+    if (!row) throw new QueryError('NOT_FOUND', 'Node not found', { id: v.id });
+    const from = row.get('status') as LinkStatus;
+    const createdBy = row.get('createdBy') as CreatedBy;
+
+    const decision = evaluateNodeStatusTransition({
+      from,
+      to: v.to,
+      createdBy,
+      actor: v.actor,
+      expectedFrom: v.expectedFrom,
+    });
+    if (!decision.ok) {
+      throw new QueryError(decision.code, decision.message, { id: v.id, from, to: v.to });
+    }
+
+    const applied = await tx.run(NODE_CYPHER.applyNodeStatusChange, {
+      caseId: v.caseId,
+      id: v.id,
+      from,
+      to: v.to,
+      actorKind: v.actor.kind,
+      actorId: v.actor.id,
+      reason: v.reason,
+      auditId: uuidv7(),
+    });
+    const auditRec = applied.records[0];
+    if (!auditRec) {
+      throw new QueryError('STALE_STATUS', 'Node status changed concurrently', { id: v.id });
+    }
+    const after = await tx.run(NODE_CYPHER.getNode, { caseId: v.caseId, id: v.id });
+    return {
+      node: toWallNode(after.records[0]?.get('n')),
+      audit: auditRec.get('audit') as AuditEvent,
+    };
   });
 }

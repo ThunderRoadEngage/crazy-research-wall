@@ -294,6 +294,8 @@ describe.skipIf(!db)('integration (Neo4j)', () => {
             to: 'disputed',
             actor: { kind: 'human', id: 'mystic' },
             expectedFrom: 'suggested',
+            // ADR-018 §2: disputing needs a reason, so the stale check is what fails here.
+            reason: 'stale check',
           }),
         ).rejects.toMatchObject({ code: 'STALE_STATUS' });
       },

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CaseId, EntityId, IsoDateTime, UnitInterval } from './ids';
 import { CreatedBy, LinkStatus } from './status';
+import { REVIEW_REASON_MAX, reasonRequiredFor } from './rules';
 import { RelType } from './vocabulary';
 
 /**
@@ -116,13 +117,54 @@ export const Actor = z.object({
 });
 export type Actor = z.infer<typeof Actor>;
 
-export const ChangeLinkStatusInput = z.object({
-  caseId: CaseId,
-  id: EntityId,
-  to: LinkStatus,
-  actor: Actor,
-  /** Optimistic check: if given, the change fails with STALE_STATUS when the current status differs. */
-  expectedFrom: LinkStatus.optional(),
-  reason: z.string().max(2000).nullable().default(null),
-});
+/**
+ * Free-text reason for a review decision (ADR-018 §2). Trimmed; blank becomes null. Required
+ * (non-empty) when the target status is `rejected` or `disputed`; see `withReasonRule`.
+ */
+export const ReviewReason = z
+  .string()
+  .trim()
+  .max(REVIEW_REASON_MAX, 'reason must be at most ' + REVIEW_REASON_MAX + ' characters')
+  .nullable()
+  .optional()
+  .transform((r) => (r === undefined || r === null || r === '' ? null : r));
+
+/** Adds the ADR-018 §2 rule: rejecting or disputing needs a non-empty reason. */
+export function reasonRule(v: { to: LinkStatus; reason: string | null }, ctx: z.RefinementCtx) {
+  if (reasonRequiredFor(v.to) && !v.reason) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['reason'],
+      message: 'a reason is required when marking ' + v.to,
+    });
+  }
+}
+
+export const ChangeLinkStatusInput = z
+  .object({
+    caseId: CaseId,
+    id: EntityId,
+    to: LinkStatus,
+    actor: Actor,
+    /** Optimistic check: if given, the change fails with STALE_STATUS when the current status differs. */
+    expectedFrom: LinkStatus.optional(),
+    reason: ReviewReason,
+  })
+  .superRefine(reasonRule);
 export type ChangeLinkStatusInput = z.input<typeof ChangeLinkStatusInput>;
+
+/**
+ * Change an entity's review status (ADR-018 §1). Same machine and reason rule as links; the
+ * audit event is written in the same transaction as the status change.
+ */
+export const ChangeNodeStatusInput = z
+  .object({
+    caseId: CaseId,
+    id: EntityId,
+    to: LinkStatus,
+    actor: Actor,
+    expectedFrom: LinkStatus.optional(),
+    reason: ReviewReason,
+  })
+  .superRefine(reasonRule);
+export type ChangeNodeStatusInput = z.input<typeof ChangeNodeStatusInput>;
