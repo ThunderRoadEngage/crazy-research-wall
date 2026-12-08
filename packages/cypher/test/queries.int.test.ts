@@ -58,7 +58,11 @@ describe.skipIf(!db)('integration (Neo4j)', () => {
     it('is idempotent and records every migration', async () => {
       const second = await runMigrations(d.driver, { database: d.database });
       expect(second.applied).toEqual([]);
-      expect(second.skipped).toEqual(['001_constraints.cypher', '002_indexes.cypher']);
+      expect(second.skipped).toEqual([
+        '001_constraints.cypher',
+        '002_indexes.cypher',
+        '003_wall_layout.cypher',
+      ]);
       expect(
         await count(
           "MATCH (m:Migration) WHERE m.id IN ['001', '002'] AND m.checksum IS NOT NULL AND m.appliedAt IS NOT NULL RETURN count(m) AS n",
@@ -290,6 +294,8 @@ describe.skipIf(!db)('integration (Neo4j)', () => {
             to: 'disputed',
             actor: { kind: 'human', id: 'mystic' },
             expectedFrom: 'suggested',
+            // ADR-018 §2: disputing needs a reason, so the stale check is what fails here.
+            reason: 'stale check',
           }),
         ).rejects.toMatchObject({ code: 'STALE_STATUS' });
       },

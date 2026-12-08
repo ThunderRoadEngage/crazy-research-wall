@@ -19,6 +19,14 @@ export const LINK_STATUS_TRANSITIONS: Readonly<Record<LinkStatus, readonly LinkS
   rejected: [],
 };
 
+/**
+ * Entity (node) status transitions (ADR-018 §1): the same machine as links. Entities import as
+ * `suggested` (ADR-016 §6) and only a named human confirms, disputes or rejects them; `rejected`
+ * is terminal. Kept as its own name so call sites say which kind they mean.
+ */
+export const NODE_STATUS_TRANSITIONS: Readonly<Record<LinkStatus, readonly LinkStatus[]>> =
+  LINK_STATUS_TRANSITIONS;
+
 export type TransitionErrorCode =
   'NO_OP_TRANSITION' | 'INVALID_TRANSITION' | 'HUMAN_ACTOR_REQUIRED' | 'STALE_STATUS';
 
@@ -29,26 +37,24 @@ export interface TransitionRequest {
   /** Current status, read inside the same transaction as the write. */
   from: LinkStatus;
   to: LinkStatus;
-  /** Who created the link. */
+  /** Who created the link or entity. */
   createdBy: CreatedBy;
   actor: Actor;
   /** Optional optimistic check supplied by the caller. */
   expectedFrom?: LinkStatus;
 }
 
-/**
- * Decide whether a link status change is allowed. Pure; no I/O.
- *
- * Every status change is a review decision, so it needs a human actor with a non-empty id.
- * In particular an `ai` or `analytics` link can never be moved `suggested -> confirmed` except by
- * a named human (no auto-confirm).
- */
-export function evaluateLinkStatusTransition(req: TransitionRequest): TransitionDecision {
+/** Shared core of the review status machine for links and entities. Pure; no I/O. */
+function evaluateReviewTransition(
+  noun: 'link' | 'entity',
+  transitions: Readonly<Record<LinkStatus, readonly LinkStatus[]>>,
+  req: TransitionRequest,
+): TransitionDecision {
   if (req.expectedFrom !== undefined && req.expectedFrom !== req.from) {
     return {
       ok: false,
       code: 'STALE_STATUS',
-      message: 'link status is ' + req.from + ', not ' + req.expectedFrom,
+      message: noun + ' status is ' + req.from + ', not ' + req.expectedFrom,
     };
   }
   if (req.actor.kind !== 'human' || req.actor.id.trim() === '') {
@@ -62,20 +68,60 @@ export function evaluateLinkStatusTransition(req: TransitionRequest): Transition
       message: autoConfirm
         ? req.createdBy +
           ' suggestions are never confirmed automatically; a human actor id is required'
-        : 'link status changes require a human actor id',
+        : noun + ' status changes require a human actor id',
     };
   }
   if (req.from === req.to) {
-    return { ok: false, code: 'NO_OP_TRANSITION', message: 'link is already ' + req.to };
+    return { ok: false, code: 'NO_OP_TRANSITION', message: noun + ' is already ' + req.to };
   }
-  if (!LINK_STATUS_TRANSITIONS[req.from].includes(req.to)) {
+  if (!transitions[req.from].includes(req.to)) {
     return {
       ok: false,
       code: 'INVALID_TRANSITION',
-      message: 'cannot move a link from ' + req.from + ' to ' + req.to,
+      message:
+        'cannot move ' +
+        (noun === 'link' ? 'a link' : 'an entity') +
+        ' from ' +
+        req.from +
+        ' to ' +
+        req.to,
     };
   }
   return { ok: true };
+}
+
+/**
+ * Decide whether a link status change is allowed. Pure; no I/O.
+ *
+ * Every status change is a review decision, so it needs a human actor with a non-empty id.
+ * In particular an `ai` or `analytics` link can never be moved `suggested -> confirmed` except by
+ * a named human (no auto-confirm).
+ */
+export function evaluateLinkStatusTransition(req: TransitionRequest): TransitionDecision {
+  return evaluateReviewTransition('link', LINK_STATUS_TRANSITIONS, req);
+}
+
+/**
+ * Decide whether an entity (node) status change is allowed (ADR-018 §1). Same rules as links:
+ * human actor only, no auto-confirm, `rejected` terminal, nothing back to `suggested`.
+ */
+export function evaluateNodeStatusTransition(req: TransitionRequest): TransitionDecision {
+  return evaluateReviewTransition('entity', NODE_STATUS_TRANSITIONS, req);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Review reasons (ADR-018 §2)
+// ---------------------------------------------------------------------------------------------
+
+/** Statuses that need a written reason, for links and entities alike. */
+export const REASON_REQUIRED_STATUSES: readonly LinkStatus[] = ['rejected', 'disputed'];
+
+/** Maximum length of a review reason, after trimming. */
+export const REVIEW_REASON_MAX = 1000;
+
+/** True when moving to `to` needs a non-empty reason (rejected or disputed). */
+export function reasonRequiredFor(to: LinkStatus): boolean {
+  return REASON_REQUIRED_STATUSES.includes(to);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -122,4 +168,56 @@ export function contestedStateFor(states: readonly string[]): 'unresolved' | 'na
   if (states.includes('unresolved')) return 'unresolved';
   if (states.includes('narrowed')) return 'narrowed';
   return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Withdrawn label (ADR-013 §2) and corroboration (ADR-010)
+// ---------------------------------------------------------------------------------------------
+
+/** Display label for a withdrawn topic or pair; the label follows the reason (ADR-013 §2). */
+export function withdrawnLabelFor(reason: string | null | undefined): string {
+  if (reason === 'canam_only') return 'withdrawn - CanAm only';
+  return reason ? 'withdrawn - ' + reason.replace(/_/g, ' ') : 'withdrawn';
+}
+
+export interface CorroborationRow {
+  reliability: number | null;
+  independenceGroup: string | null;
+  sourceKey: string | null;
+  sourceUrl: string | null;
+  excluded?: boolean;
+}
+
+/**
+ * Corroboration computed on read (ADR-010 and its 2026-12-04 amendment): a noisy-OR over
+ * distinct independence groups, using the best reliability in each group. The group is the
+ * seed's `independenceGroup`, falling back to `coalesce(independenceGroup, sourceKey, sourceUrl)`.
+ * Excluded stubs never count (ADR-012). Never stored. Pure.
+ */
+export function corroborate(rows: readonly CorroborationRow[]): {
+  independentSources: number;
+  score: number;
+  groups: { group: string; bestReliability: number; rows: number }[];
+} {
+  const groups = new Map<string, { best: number; rows: number }>();
+  for (const r of rows) {
+    if (r.excluded) continue;
+    const g = r.independenceGroup ?? r.sourceKey ?? r.sourceUrl;
+    if (!g) continue;
+    const rel = typeof r.reliability === 'number' ? Math.min(1, Math.max(0, r.reliability)) : 0;
+    const cur = groups.get(g);
+    if (cur) {
+      cur.best = Math.max(cur.best, rel);
+      cur.rows += 1;
+    } else groups.set(g, { best: rel, rows: 1 });
+  }
+  let miss = 1;
+  for (const { best } of groups.values()) miss *= 1 - best;
+  return {
+    independentSources: groups.size,
+    score: Math.round((1 - miss) * 1000) / 1000,
+    groups: [...groups.entries()]
+      .map(([group, v]) => ({ group, bestReliability: v.best, rows: v.rows }))
+      .sort((a, b) => a.group.localeCompare(b.group)),
+  };
 }

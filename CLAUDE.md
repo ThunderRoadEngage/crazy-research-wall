@@ -36,7 +36,7 @@ Canonical Cypher will live in `packages/cypher/migrations/`. Property names here
 
 ### Decided design (see `docs/DECISIONS.md`)
 
-`docs/DECISIONS.md` (ADR-001 to ADR-013) is binding. `docs/seed-mapping/` holds the seed-to-schema mapping (`seed-mapping.md` with example Cypher, plus `rel-type-map.csv`, `contradiction-pairs.csv`, `contradiction-topics.csv`, `evidence-locators.csv`). In summary:
+`docs/DECISIONS.md` (ADR-001 to ADR-018; ADR-015 is Proposed) is binding. `docs/seed-mapping/` holds the seed-to-schema mapping (`seed-mapping.md` with example Cypher, plus `rel-type-map.csv`, `contradiction-pairs.csv`, `contradiction-topics.csv`, `evidence-locators.csv`). In summary:
 
 - **Relationship evidence (ADR-001):** reified assertions, `(:Node)-[:LINK_FROM]->(:Assertion)-[:LINK_TO]->(:Node)` with `(:Assertion)-[:SUPPORTED_BY]->(:Evidence)`. `RELATED_TO` is kept as a synced copy with the same `id` for display and analytics; write both in one transaction. Entity-level support is `(:Node)-[:SUPPORTED_BY]->(:Evidence)`.
 - **Status (ADR-002):** seed `speculative` maps to `suggested`; seed `confirmed` imports as `confirmed` only with Mystic's recorded sign-off (the importer refuses otherwise). Keep the original as `seedStatus`; re-imports never overwrite status, confidence or evidence and report drift instead.
@@ -48,6 +48,8 @@ Canonical Cypher will live in `packages/cypher/migrations/`. Property names here
 - **Media sensitivity (ADR-008):** remains photos are hidden by default, with no thumbnails, export or AI processing, and an audited reveal.
 - **Private witnesses show by role, not name (ADR-009),** with a gated, audited reveal. Officials and responders show by name (ADR-016 §7).
 - **Source independence (ADR-010):** corroboration counts distinct `independence_group` values, not rows (all book rows are BOOK; TRE, TRE1 and TRE2 are one group).
+- **Wall layout and card edits (ADR-017):** one shared layout per case (per-investigator layouts wait for auth); card edits change only label and investigator notes, audited.
+- **Entity review (ADR-018):** entity status uses the same human-only, audited status machine as links (`changeNodeStatus`); a reason is required to reject or dispute a link or entity; the wall opens on the victim and his direct neighbours.
 - **Excluded sources (ADR-012):** CanAm (David Paulides) must never be used; the importer rejects evidence or documents from an excluded source.
 
 ## Hard rules
@@ -150,9 +152,10 @@ pnpm install
 pnpm db:up                    # docker compose --env-file .env -f docker/docker-compose.yml up -d --wait
 pnpm db:check                 # prints Neo4j and GDS versions (RETURN gds.version())
 pnpm migrate                  # apply packages/cypher/migrations/*.cypher in order (idempotent; records (:Migration) nodes)
-pnpm dev                      # API (127.0.0.1:3001) + web (127.0.0.1:5173); assumes Neo4j is up
+pnpm dev                      # API (127.0.0.1:3001) + web (127.0.0.1:5173, /api proxied to the API); assumes Neo4j is up, migrated and imported
 pnpm --filter api dev
 pnpm --filter web dev
+pnpm --filter web build && pnpm --filter web preview   # built wall on 127.0.0.1:4173, same /api proxy (API_PROXY_TARGET overrides)
 pnpm test                     # unit tests only; no database needed
 pnpm test:int                 # integration tests (cypher + importer); needs NEO4J_URI/USER/PASSWORD exported (skips if unset or unreachable)
 pnpm lint && pnpm typecheck
@@ -168,8 +171,8 @@ pnpm import:atadero --without-signoff   # imports confirmed rows as suggested (s
 2. Scaffold the pnpm workspace, `apps/api`, `apps/web`, `packages/cypher`, `packages/shared`, `.env.example`, and `docker/docker-compose.yml` with a healthcheck. `docker compose up -d` should yield Neo4j 5 with GDS (`RETURN gds.version()`).
 3. Add constraints/indexes and named, parameterized, `caseId`-scoped queries for case, node, relationship, evidence, and the graph payload for the wall.
 4. Read `docs/DECISIONS.md` and `docs/seed-mapping/seed-mapping.md` before writing schema, support-attachment or import code. Build to them; propose an ADR change rather than deviating.
-5. API: cases, graph-for-case, nodes, relationships, evidence, suggestion accept/reject (human-only confirm).
-6. UI: graph wall, entity inspector, evidence panel, then timeline and a suggestion review queue. Sensitive media hidden by default.
+5. API: cases, graph-for-case, nodes, relationships, evidence, suggestion accept/reject (human-only confirm). **Status: first wall API built** in `apps/api` (`src/routes/wall.ts`; endpoints in `apps/api/README.md`): cases, graph payload (unchanged), layout, contradictions, node/link detail, card position/pin, card label/notes edit (audited), link status via `changeLinkStatus` and entity status via `changeNodeStatus` (`POST /cases/:caseId/nodes/:nodeId/status`; human only, audited, reason required for rejected/disputed on both). Writes take an explicit `actor` until auth exists. Layout and card edits: ADR-017 (Accepted 2026-12-07); entity review, reasons and default view: ADR-018.
+6. UI: graph wall, entity inspector, evidence panel, then timeline and a suggestion review queue. Sensitive media hidden by default. **Status: React Flow wall built** in `apps/web` (`apps/web/README.md`): typed cards, status-styled links (rejected hidden by default), contradictions panel (unresolved first, withdrawn last), detail panel with evidence/locators, role-first witnesses, sensitive media behind a client-side reveal placeholder, drag/pin/edit with debounced layout saves, link and entity status controls (reason required for reject/dispute, history with reasons), default view focused on the victim ("Focus victim" / "Fit view"). Timeline, suggestion queue and collapsible type groups (a future PR) are not built yet.
 7. Analytics endpoints + UI entry points: contradictions, link prediction, community detection — results written as suggestions.
 8. Build the idempotent importer for `seed/atadero/` following the mapping: record Mystic's sign-off for confirmed links, reject excluded sources, skip `_raw/`, apply media sensitivity and role-first witnesses, and report drift instead of overwriting. **Status: built** in `packages/importer` (`pnpm import:atadero`; queries in `packages/cypher/queries/seed-import.ts`). The sign-off mechanism, `--without-signoff`, entity status (every entity imports as `suggested`) and witness privacy (officials and responders by name, private witnesses role-first) are decided in ADR-016 (Accepted 2026-12-04). The first real import uses `--signed-off-by Mystic`.
 9. Keep `docs/DECISIONS.md` updated when a stack or schema choice is closed.

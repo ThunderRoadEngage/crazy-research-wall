@@ -3,7 +3,13 @@ import {
   CONTRADICTION_STATES,
   LINK_STATUSES,
   LINK_STATUS_TRANSITIONS,
+  NODE_STATUS_TRANSITIONS,
+  REASON_REQUIRED_STATUSES,
   contestedStateFor,
+  evaluateNodeStatusTransition,
+  reasonRequiredFor,
+  corroborate,
+  withdrawnLabelFor,
   contradictionStateRank,
   evaluateLinkStatusTransition,
   sortContradictions,
@@ -88,6 +94,72 @@ describe('evaluateLinkStatusTransition', () => {
   });
 });
 
+describe('evaluateNodeStatusTransition (ADR-018 §1)', () => {
+  it('uses exactly the link transition table', () => {
+    expect(NODE_STATUS_TRANSITIONS).toEqual(LINK_STATUS_TRANSITIONS);
+    for (const from of LINK_STATUSES) {
+      for (const to of LINK_STATUSES) {
+        const d = evaluateNodeStatusTransition({
+          from,
+          to,
+          createdBy: 'investigator',
+          actor: human,
+        });
+        expect(d.ok, from + ' -> ' + to).toBe(NODE_STATUS_TRANSITIONS[from].includes(to));
+        if (!d.ok) expect(d.code).toBe(from === to ? 'NO_OP_TRANSITION' : 'INVALID_TRANSITION');
+      }
+    }
+  });
+
+  it('keeps rejected terminal for entities', () => {
+    for (const to of LINK_STATUSES) {
+      const d = evaluateNodeStatusTransition({
+        from: 'rejected',
+        to,
+        createdBy: 'investigator',
+        actor: human,
+      });
+      expect(d.ok).toBe(false);
+    }
+  });
+
+  it.each(['ai', 'analytics'] as const)('refuses %s actors for every entity change', (kind) => {
+    for (const to of ['confirmed', 'disputed', 'rejected'] as const) {
+      const d = evaluateNodeStatusTransition({
+        from: 'suggested',
+        to,
+        createdBy: 'investigator',
+        actor: { kind, id: 'bot' },
+      });
+      expect(d).toMatchObject({ ok: false, code: 'HUMAN_ACTOR_REQUIRED' });
+      if (!d.ok) expect(d.message).toMatch(/entity status changes require a human/);
+    }
+  });
+
+  it('reports a stale expected status', () => {
+    expect(
+      evaluateNodeStatusTransition({
+        from: 'confirmed',
+        to: 'disputed',
+        createdBy: 'investigator',
+        actor: human,
+        expectedFrom: 'suggested',
+      }),
+    ).toMatchObject({
+      ok: false,
+      code: 'STALE_STATUS',
+      message: 'entity status is confirmed, not suggested',
+    });
+  });
+});
+
+describe('reasonRequiredFor (ADR-018 §2)', () => {
+  it('requires a reason for rejected and disputed only', () => {
+    expect([...REASON_REQUIRED_STATUSES].sort()).toEqual(['disputed', 'rejected']);
+    expect(LINK_STATUSES.filter(reasonRequiredFor).sort()).toEqual(['disputed', 'rejected']);
+  });
+});
+
 describe('contradiction ordering (ADR-006, ADR-013)', () => {
   it('ranks unresolved, narrowed, resolved, withdrawn', () => {
     expect(
@@ -117,5 +189,44 @@ describe('contradiction ordering (ADR-006, ADR-013)', () => {
     expect(contestedStateFor(['narrowed', 'resolved'])).toBe('narrowed');
     expect(contestedStateFor(['resolved', 'withdrawn'])).toBeNull();
     expect(contestedStateFor([])).toBeNull();
+  });
+});
+
+describe('withdrawnLabelFor (ADR-013 §2)', () => {
+  it('labels CanAm-only withdrawals exactly', () => {
+    expect(withdrawnLabelFor('canam_only')).toBe('withdrawn - CanAm only');
+    expect(withdrawnLabelFor(null)).toBe('withdrawn');
+  });
+});
+
+describe('corroborate (ADR-010)', () => {
+  it('counts distinct independence groups, not rows, and ignores excluded stubs', () => {
+    const r = corroborate([
+      { reliability: 0.6, independenceGroup: 'BOOK', sourceKey: 'BOOK', sourceUrl: null },
+      { reliability: 0.7, independenceGroup: 'BOOK', sourceKey: 'BOOK2', sourceUrl: null },
+      { reliability: 0.9, independenceGroup: 'SR', sourceKey: 'SR', sourceUrl: null },
+      {
+        reliability: 1,
+        independenceGroup: 'CANAM',
+        sourceKey: null,
+        sourceUrl: null,
+        excluded: true,
+      },
+    ]);
+    expect(r.independentSources).toBe(2);
+    // 1 - (1 - 0.7) * (1 - 0.9) = 0.97
+    expect(r.score).toBeCloseTo(0.97, 3);
+    expect(r.groups).toEqual([
+      { group: 'BOOK', bestReliability: 0.7, rows: 2 },
+      { group: 'SR', bestReliability: 0.9, rows: 1 },
+    ]);
+  });
+
+  it('falls back to sourceKey then sourceUrl, and is 0 with no evidence', () => {
+    expect(
+      corroborate([{ reliability: 0.5, independenceGroup: null, sourceKey: null, sourceUrl: 'u' }])
+        .groups[0]?.group,
+    ).toBe('u');
+    expect(corroborate([])).toEqual({ independentSources: 0, score: 0, groups: [] });
   });
 });
