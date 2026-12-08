@@ -8,8 +8,21 @@ import {
   type NodeType,
 } from '@crw/shared';
 import { MarkerType, type Edge, type Node } from '@xyflow/react';
-import type { LayoutResult } from './layout';
+import { CARD_H, zoneKeyOf, type LayoutResult } from './layout';
 import { STATUS_COLOR } from './visual';
+import {
+  emptySummary,
+  groupId,
+  sameBundle,
+  sameSummary,
+  summarizeZone,
+  zoneOfGroupId,
+  type CollapsedZones,
+  type InternalLinks,
+  type LinkBundle,
+  type NodePlacement,
+  type ZoneSummary,
+} from './zones';
 
 /**
  * The one place where the library-agnostic API payload ({nodes, edges}, ADR-014) becomes React
@@ -29,9 +42,31 @@ export interface EntityNodeData extends Record<string, unknown> {
 }
 
 export interface ZoneNodeData extends Record<string, unknown> {
+  zoneKey: string;
   title: string;
   count: number;
   width: number;
+  /** Drawn collapsed (as a group card). */
+  collapsed: boolean;
+  /** Saved as collapsed but shown expanded because it holds live search hits. */
+  forcedOpen: boolean;
+}
+
+/** One compact card standing in for a collapsed zone (ADR-019). Counts only, never labels. */
+export interface GroupNodeData extends Record<string, unknown> {
+  zoneKey: string;
+  title: string;
+  types: readonly string[];
+  summary: ZoneSummary;
+  highlighted: boolean;
+  dimmed: boolean;
+}
+
+export interface BundleEdgeData extends Record<string, unknown> {
+  bundle: LinkBundle;
+  dimmed: boolean;
+  highlighted: boolean;
+  emphasized: boolean;
 }
 
 export interface WallEdgeData extends Record<string, unknown> {
@@ -44,8 +79,16 @@ export interface WallEdgeData extends Record<string, unknown> {
 
 export type EntityFlowNode = Node<EntityNodeData, 'entity'>;
 export type ZoneFlowNode = Node<ZoneNodeData, 'zone'>;
-export type WallFlowNode = EntityFlowNode | ZoneFlowNode;
+export type GroupFlowNode = Node<GroupNodeData, 'zoneGroup'>;
+export type WallFlowNode = EntityFlowNode | ZoneFlowNode | GroupFlowNode;
 export type WallFlowEdge = Edge<WallEdgeData, 'wall'>;
+export type BundleFlowEdge = Edge<BundleEdgeData, 'bundle'>;
+/** What React Flow draws: real links plus bundled aggregate edges. */
+export type DisplayFlowEdge = WallFlowEdge | BundleFlowEdge;
+
+/** Group card size (fixed so bundled edges meet its border predictably). */
+export const GROUP_W = 300;
+export const GROUP_H = 150;
 
 export interface SavedPosition {
   x: number;
@@ -68,9 +111,16 @@ export interface WallView {
   search: string;
   highlight: Highlight | null;
   selection: Selection;
+  /** Zones drawn collapsed (saved state minus zones opened for search hits). */
+  collapsed: CollapsedZones;
+  /** Zones saved as collapsed but shown open for live search hits (header display only). */
+  forcedOpen: ReadonlySet<string>;
 }
 
-/** Default view: every type, every status except `rejected` (hidden until toggled on). */
+/**
+ * Default view: every type, every status except `rejected` (hidden until toggled on), every
+ * zone expanded.
+ */
 export function defaultView(): WallView {
   return {
     hiddenTypes: new Set(),
@@ -78,7 +128,27 @@ export function defaultView(): WallView {
     search: '',
     highlight: null,
     selection: null,
+    collapsed: new Set(),
+    forcedOpen: new Set(),
   };
+}
+
+/** Hidden by a type filter (a contradiction highlight forces its nodes visible). */
+export function isFilteredOut(
+  n: Pick<GraphNode, 'id' | 'type'>,
+  view: Pick<WallView, 'hiddenTypes' | 'highlight'>,
+): boolean {
+  return view.hiddenTypes.has(n.type) && !(view.highlight?.nodeIds.has(n.id) ?? false);
+}
+
+/** Zone and filter state per node, the input to `bundleLinks`. */
+export function placementFor(
+  nodes: readonly Pick<GraphNode, 'id' | 'type'>[],
+  view: Pick<WallView, 'hiddenTypes' | 'highlight'>,
+): Map<string, NodePlacement> {
+  return new Map(
+    nodes.map((n) => [n.id, { zone: zoneKeyOf(n.type), filtered: isFilteredOut(n, view) }]),
+  );
 }
 
 export function buildFlowNodes(
@@ -90,11 +160,38 @@ export function buildFlowNodes(
     id: 'zone:' + z.key,
     type: 'zone',
     position: { x: z.x, y: z.y - 64 },
-    data: { title: z.title, count: z.count, width: z.width },
+    data: {
+      zoneKey: z.key,
+      title: z.title,
+      count: z.count,
+      width: z.width,
+      collapsed: false,
+      forcedOpen: false,
+    },
     draggable: false,
     selectable: false,
     focusable: false,
     zIndex: -1,
+  }));
+  // One group card per zone, hidden until the zone is collapsed. Kept in the node list (not
+  // added and removed) so React Flow keeps its measured size across collapse/expand. Never
+  // draggable and never persisted: positions are derived from the members (`applyGroupView`).
+  const groups: GroupFlowNode[] = layout.zones.map((z) => ({
+    id: groupId(z.key),
+    type: 'zoneGroup',
+    position: { x: z.x + (z.width - GROUP_W) / 2, y: z.y },
+    hidden: true,
+    draggable: false,
+    selectable: false,
+    focusable: false,
+    data: {
+      zoneKey: z.key,
+      title: z.title,
+      types: z.types,
+      summary: emptySummary(),
+      highlighted: false,
+      dimmed: false,
+    },
   }));
   const entities: EntityFlowNode[] = payload.nodes.map((n) => {
     const s = saved.get(n.id);
@@ -108,7 +205,7 @@ export function buildFlowNodes(
       data: { entity: n, pinned, dimmed: false, highlighted: false, searchHit: false },
     };
   });
-  return [...zones, ...entities];
+  return [...zones, ...groups, ...entities];
 }
 
 export function buildFlowEdges(payload: Pick<GraphPayload, 'edges'>): WallFlowEdge[] {
@@ -128,6 +225,18 @@ export function buildFlowEdges(payload: Pick<GraphPayload, 'edges'>): WallFlowEd
   });
 }
 
+/**
+ * What a drag persists through the API (ADR-017): real entity cards only, rounded. Group cards
+ * and zone headers are never draggable and never persisted, even if they show up in a drag.
+ */
+export function positionsToSave(
+  dragged: readonly Pick<WallFlowNode, 'id' | 'type' | 'position'>[],
+): { id: string; x: number; y: number }[] {
+  return dragged
+    .filter((n) => n.type === 'entity')
+    .map((n) => ({ id: n.id, x: Math.round(n.position.x), y: Math.round(n.position.y) }));
+}
+
 /** Case-insensitive match on label, id and type. */
 export function matchesSearch(n: GraphNode, search: string): boolean {
   const q = search.trim().toLowerCase();
@@ -140,11 +249,21 @@ export function matchesSearch(n: GraphNode, search: string): boolean {
 export function applyNodeView(nodes: WallFlowNode[], view: WallView): WallFlowNode[] {
   const searching = view.search.trim() !== '';
   return nodes.map((node) => {
-    if (node.type === 'zone') return node;
+    if (node.type === 'zoneGroup') return node; // see applyGroupView
+    if (node.type === 'zone') {
+      const z = node as ZoneFlowNode;
+      const collapsed = view.collapsed.has(z.data.zoneKey);
+      const forcedOpen = view.forcedOpen.has(z.data.zoneKey);
+      if (z.data.collapsed === collapsed && z.data.forcedOpen === forcedOpen) return z;
+      return { ...z, data: { ...z.data, collapsed, forcedOpen } };
+    }
     const n = node as EntityFlowNode;
     const id = n.id;
     const forced = view.highlight?.nodeIds.has(id) ?? false;
-    const hidden = view.hiddenTypes.has(n.data.entity.type) && !forced;
+    // Collapse hides the card only; its position is untouched, so expanding restores it exactly.
+    const hidden =
+      (view.hiddenTypes.has(n.data.entity.type) && !forced) ||
+      view.collapsed.has(zoneKeyOf(n.data.entity.type));
     const searchHit = searching && matchesSearch(n.data.entity, view.search);
     const isSelected = view.selection?.kind === 'node' && view.selection.id === id;
     const highlighted = forced || isSelected || searchHit;
@@ -170,6 +289,18 @@ export function applyEdgeView(
   view: WallView,
 ): WallFlowEdge[] {
   const hiddenNodes = new Set(nodes.filter((n) => n.hidden).map((n) => n.id));
+  // Cards inside a collapsed zone: their links are replaced by bundles, even when forced.
+  const collapsedNodes = new Set(
+    view.collapsed.size === 0
+      ? []
+      : nodes
+          .filter(
+            (n) =>
+              n.type === 'entity' &&
+              view.collapsed.has(zoneKeyOf((n as EntityFlowNode).data.entity.type)),
+          )
+          .map((n) => n.id),
+  );
   const hits = new Set(
     nodes
       .filter((n) => n.type === 'entity' && (n as EntityFlowNode).data.searchHit)
@@ -181,10 +312,12 @@ export function applyEdgeView(
     const d = e.data as WallEdgeData;
     const forced = view.highlight?.linkIds.has(e.id) ?? false;
     const hidden =
-      !forced &&
-      (!view.visibleStatuses.has(d.link.status) ||
-        hiddenNodes.has(e.source) ||
-        hiddenNodes.has(e.target));
+      collapsedNodes.has(e.source) ||
+      collapsedNodes.has(e.target) ||
+      (!forced &&
+        (!view.visibleStatuses.has(d.link.status) ||
+          hiddenNodes.has(e.source) ||
+          hiddenNodes.has(e.target)));
     const touchesSelection = sel?.kind === 'node' && (e.source === sel.id || e.target === sel.id);
     const selected = sel?.kind === 'link' && sel.id === e.id;
     const highlighted = forced || selected;
@@ -274,4 +407,150 @@ export function countByType(nodes: readonly GraphNode[]): Map<NodeType, number> 
   const m = new Map<NodeType, number>();
   for (const n of nodes) m.set(n.type, (m.get(n.type) ?? 0) + 1);
   return m;
+}
+
+// ---- collapsed zones (ADR-019) ---------------------------------------------------------------
+
+/**
+ * Fold the collapse state into the group cards: show a zone's card only while the zone is
+ * collapsed and has members left after type filters, place it in the middle of its members'
+ * (unchanged) positions, and refresh its counts. `internal` comes from `bundleLinks`. Returns the
+ * same array when nothing changed, and the same object for every unchanged node.
+ */
+export function applyGroupView(
+  nodes: WallFlowNode[],
+  view: WallView,
+  internal: ReadonlyMap<string, InternalLinks>,
+): WallFlowNode[] {
+  const zoneBox = new Map<string, { x: number; width: number }>();
+  const members = new Map<string, EntityFlowNode[]>();
+  for (const n of nodes) {
+    if (n.type === 'zone') {
+      const z = n as ZoneFlowNode;
+      zoneBox.set(z.data.zoneKey, { x: z.position.x, width: z.data.width });
+    } else if (n.type === 'entity') {
+      const en = n as EntityFlowNode;
+      const k = zoneKeyOf(en.data.entity.type);
+      const list = members.get(k);
+      if (list) list.push(en);
+      else members.set(k, [en]);
+    }
+  }
+  const searching = view.search.trim() !== '';
+  let changed = false;
+  const out = nodes.map((node) => {
+    if (node.type !== 'zoneGroup') return node;
+    const g = node as GroupFlowNode;
+    const key = g.data.zoneKey;
+    const list = members.get(key) ?? [];
+    const isCollapsed = view.collapsed.has(key);
+    const summary = isCollapsed
+      ? summarizeZone(
+          list.map((m) => m.data.entity),
+          {
+            isFiltered: (e) => isFilteredOut(e, view),
+            isHit: (e) => searching && matchesSearch(e, view.search),
+            isHighlighted: (e) => view.highlight?.nodeIds.has(e.id) ?? false,
+            internal: internal.get(key),
+          },
+        )
+      : g.data.summary;
+    const hidden = !isCollapsed || summary.members === 0;
+    const highlighted = !hidden && (summary.highlighted > 0 || summary.hits > 0);
+    const dimmed = !hidden && !highlighted && (view.highlight !== null || searching);
+    let position = g.position;
+    if (!hidden && list.length > 0) {
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const m of list) {
+        minY = Math.min(minY, m.position.y);
+        maxY = Math.max(maxY, m.position.y);
+      }
+      const box = zoneBox.get(key);
+      const x = box ? box.x + (box.width - GROUP_W) / 2 : list[0]!.position.x;
+      const y = Math.round((minY + maxY + CARD_H) / 2 - GROUP_H / 2);
+      if (x !== position.x || y !== position.y) position = { x, y };
+    }
+    const d = g.data;
+    if (
+      (g.hidden ?? false) === hidden &&
+      position === g.position &&
+      d.highlighted === highlighted &&
+      d.dimmed === dimmed &&
+      (summary === d.summary || sameSummary(summary, d.summary))
+    ) {
+      return g;
+    }
+    changed = true;
+    return {
+      ...g,
+      hidden,
+      position,
+      data: {
+        ...d,
+        summary: summary === d.summary || sameSummary(summary, d.summary) ? d.summary : summary,
+        highlighted,
+        dimmed,
+      },
+    } satisfies GroupFlowNode;
+  });
+  return changed ? out : nodes;
+}
+
+/**
+ * Bundles → React Flow edges, folding in the view (highlight, search, selection). Reuses the
+ * previous edge object for every bundle whose content and view are unchanged.
+ */
+export function applyBundleView(
+  prev: readonly BundleFlowEdge[],
+  bundles: readonly LinkBundle[],
+  view: WallView,
+  hits: { nodeIds: ReadonlySet<string>; zones: ReadonlySet<string> },
+): BundleFlowEdge[] {
+  const before = new Map(prev.map((e) => [e.id, e]));
+  const searching = view.search.trim() !== '';
+  const sel = view.selection;
+  const isHitEnd = (id: string) => {
+    const z = zoneOfGroupId(id);
+    return z ? hits.zones.has(z) : hits.nodeIds.has(id);
+  };
+  return bundles.map((b) => {
+    const forced = view.highlight ? b.linkIds.some((id) => view.highlight!.linkIds.has(id)) : false;
+    const touchesSelection = sel?.kind === 'node' && (b.source === sel.id || b.target === sel.id);
+    const highlighted = forced;
+    const dimmed = view.highlight
+      ? !forced && !touchesSelection
+      : searching
+        ? !(isHitEnd(b.source) || isHitEnd(b.target))
+        : sel?.kind === 'node'
+          ? !touchesSelection
+          : false;
+    const emphasized = highlighted || touchesSelection;
+    const old = before.get(b.id);
+    if (old) {
+      const d = old.data as BundleEdgeData;
+      const sameContent = d.bundle === b || sameBundle(d.bundle, b);
+      if (
+        sameContent &&
+        d.highlighted === highlighted &&
+        d.dimmed === dimmed &&
+        d.emphasized === emphasized
+      ) {
+        return old;
+      }
+      return {
+        ...old,
+        data: { bundle: sameContent ? d.bundle : b, highlighted, dimmed, emphasized },
+      };
+    }
+    return {
+      id: b.id,
+      source: b.source,
+      target: b.target,
+      type: 'bundle',
+      selectable: false,
+      focusable: false,
+      data: { bundle: b, highlighted, dimmed, emphasized },
+    } satisfies BundleFlowEdge;
+  });
 }
