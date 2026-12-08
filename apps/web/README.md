@@ -36,9 +36,13 @@ pnpm --filter web test                                 # vitest + jsdom + Testin
 - **Default view** (ADR-018 §3): on load the wall zooms to Jaryd Atadero (P001, found by
   `findVictimFocus` in `src/wall/focus.ts`) and his direct neighbours over visible links; if no
   victim card is found it fits the whole wall. **Focus victim** returns to that view and
-  **Fit view** shows everything.
+  **Fit view** shows everything drawn: cards and group cards, never cards hidden in a collapsed
+  zone or by a filter (`visibleWallBounds` in `src/wall/bounds.ts`). It does not use React
+  Flow's own fit, which skips cards that were never on screen and so cut off the far-left
+  Organizations column. While the wall is still at a fit, a collapse change (toggle, Collapse
+  all, Expand all, auto-expand) refits; after a manual pan or zoom, or a focus zoom, it does not.
 - Search (Enter zooms to hits), type and status filters, minimap, controls, Re-layout.
-- **Collapsible type zones** (ADR-019, Proposed): each zone header has a toggle (a button with
+- **Collapsible type zones** (ADR-019, accepted 2026-12-08): each zone header has a toggle (a button with
   `aria-expanded`) showing the zone name and count. The toolbar has **Collapse all** and
   **Expand all**. A collapsed zone becomes one group card showing members, counts by entity
   status, contested members (unresolved and narrowed), links inside, and members hidden by a
@@ -63,6 +67,7 @@ pnpm --filter web test                                 # vitest + jsdom + Testin
 |---|---|
 | `src/wall/mapping.ts` | the only payload → React Flow mapping (pure, unit-tested); view folding keeps object identity |
 | `src/wall/zones.ts` | collapsed zones: bundling, group summaries, auto-expand rules, localStorage (pure, unit-tested) |
+| `src/wall/bounds.ts` | fit bounds from the drawn cards and group cards, measured sizes where known (pure, unit-tested) |
 | `src/wall/focus.ts` | default-view target: the victim and his direct neighbours (pure, unit-tested) |
 | `src/wall/layout.ts` | deterministic initial layout: type zones + barycentre ordering |
 | `src/wall/visual.ts` | type colours, status edge styles |
