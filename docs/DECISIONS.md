@@ -350,11 +350,11 @@ Seed-fix items, rechecked against the frozen seed (not ADRs):
 
 ## ADR-017: Wall layout persistence and hand edits of cards
 
-- **Status:** Proposed
-- **Date:** 2026-12-05 (America/Chicago)
+- **Status:** Accepted
+- **Date:** proposed 2026-12-05; accepted 2026-12-07 (America/Chicago)
 - **Decider:** Mystic
 - **Context:** The React Flow wall (ADR-014) lets investigators drag and pin cards, edit a card's label and notes, and change link status by hand. Positions must survive reloads, per case and per node. CLAUDE.md requires every write to go through the API and named, `caseId`-scoped queries, never to overwrite seed fields, and to audit human decisions. There is no authentication yet.
-- **Decision (proposed):**
+- **Decision:**
   1. **Layout is view state, stored apart from the entity.** One `(:WallLayout {caseId, nodeId, x, y, pinned, createdAt, updatedAt, updatedBy})` per card per case, attached as `(:Node)-[:HAS_LAYOUT {caseId}]->(:WallLayout)`, unique on `(caseId, nodeId)` (migration `003_wall_layout.cypher`). A drag never touches the `:Node`, its `seed*` fields or its `updatedAt`, and the re-import drift check never sees layout. There is one shared layout per case (no per-user layouts yet). Position saves record `updatedBy` but are not audit events (they are frequent and carry no claim).
   2. **`pinned` is a UI lock:** a pinned card is not draggable and is skipped by "Re-layout". It is not a claim about the entity.
   3. **Initial layout is computed client-side and deterministically** (type zones plus barycentre ordering, `apps/web/src/wall/layout.ts`) for any card without a saved position. It is not stored until a human moves a card or runs Re-layout with an actor set.
@@ -363,3 +363,19 @@ Seed-fix items, rechecked against the frozen seed (not ADRs):
   6. **Actor until auth exists:** every write carries an explicit, self-declared `actor` string (non-empty, single line, max 200). It is recorded but is not a security boundary; real authentication and per-user identity are future work.
 - **Alternatives considered:** Storing `wallX`/`wallY`/`pinned` on `:Node` (simpler, but mixes view state into the entity, bumps `updatedAt` on every drag and risks colliding with seed drift checks). Per-user layouts (deferred until there is auth). Server-side layout (unnecessary; the client layout is fast and deterministic).
 - **Consequences:** `getWallLayout`, `saveWallPositions` (fails closed on unknown node ids, writes nothing), `editNodeCard`, `getNodeDetail`, `getLinkDetail` and `listEvidenceSummaries` are added to `packages/cypher/queries/wall.ts`. The graph payload (`GraphPayload`) is unchanged; layout is a separate read. Test cleanup deletes `:WallLayout` with the other case labels.
+- **Acceptance (2026-12-07, Mystic):** accepted as written after the PR #5 review. One shared layout per case for now; per-investigator layouts are deferred until authentication exists. Link status changes now also require a reason for `rejected` / `disputed` (ADR-018 §2).
+
+---
+
+## ADR-018: Entity review status, review reasons and the default wall view
+
+- **Status:** Accepted
+- **Date:** 2026-12-07 (America/Chicago)
+- **Decider:** Mystic
+- **Context:** ADR-016 §6 imports every entity as `suggested` and says Mystic confirms entities herself, but there was no way to do that on the wall. Rejecting or disputing a link took an optional reason, so the audit trail could record a decision without saying why. The wall opened on the whole 238-card graph (fit view), which is hard to read. Mystic accepted four changes in the PR #5 review.
+- **Decision:**
+  1. **Entity status is human-only and audited.** `changeNodeStatus` (`packages/cypher/queries/nodes.ts`, `POST /cases/:caseId/nodes/:nodeId/status`) uses the same status machine as links (`NODE_STATUS_TRANSITIONS` = `LINK_STATUS_TRANSITIONS`, `evaluateNodeStatusTransition` in `packages/shared/src/rules.ts`): `suggested → confirmed | disputed | rejected`, `confirmed ↔ disputed`, either → `rejected`; `rejected` is terminal; nothing returns to `suggested`; no auto-confirm. Only a human actor may change it: the API refuses `ai` / `analytics` with 403 before the query layer, which refuses again. The status read, the transition check, the `status` / `updatedAt` / `updatedBy` write and an `(:AuditEvent {action: 'node.status_change', targetKind: 'Node', actorKind, actorId, from, to, reason, at})` all happen in one transaction. `seed*` fields, `statusRule`, `notes`, label and privacy are never written; re-imports still do not compare entity status (ADR-016 §6). Node detail returns the entity's audit trail (status changes and card edits).
+  2. **Reasons are required to reject or dispute** a link or an entity: trimmed, non-empty, at most 1000 characters, enforced by zod in the API route and again in the shared input schemas used by the query layer (`ChangeLinkStatusInput`, `ChangeNodeStatusInput`). Confirming keeps the reason optional. The reason is stored on the AuditEvent and shown in the detail panel history. Earlier audit rows without a reason stay readable (`reason: null`). The UI shows an inline reason box whose submit stays disabled until a reason is entered.
+  3. **Default view focuses the victim.** With no saved viewport (none is stored yet), the wall opens zoomed on Jaryd Atadero (P001, seed `role=victim`) and his direct neighbours over visible links. Because the graph payload carries no role (ADR-014 keeps it unchanged), the client finds him by the case's known victim id and name (`findVictimFocus`, `apps/web/src/wall/focus.ts`) and falls back to fit view if no match. "Fit view" stays one click away and "Focus victim" returns to the default view.
+  4. **Collapsible type groups are deferred** to a separate future PR; they are not part of this decision.
+- **Consequences:** `AUDIT_ACTIONS` gains `node.status_change`; `NodeDetail` gains `audit`; `LinkAuditEntry` is now an alias of the shared `AuditEntry`. Callers of `changeLinkStatus` that rejected or disputed without a reason now get `VALIDATION_FAILED`. A per-case victim setting (e.g. a `focusNodeId` on `:Case`) would replace the client-side hint if more cases are added; not decided here.
