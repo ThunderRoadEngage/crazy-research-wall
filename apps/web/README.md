@@ -38,15 +38,34 @@ pnpm --filter web test                                 # vitest + jsdom + Testin
   victim card is found it fits the whole wall. **Focus victim** returns to that view and
   **Fit view** shows everything.
 - Search (Enter zooms to hits), type and status filters, minimap, controls, Re-layout.
+- **Collapsible type zones** (ADR-019, Proposed): each zone header has a toggle (a button with
+  `aria-expanded`) showing the zone name and count. The toolbar has **Collapse all** and
+  **Expand all**. A collapsed zone becomes one group card showing members, counts by entity
+  status, contested members (unresolved and narrowed), links inside, and members hidden by a
+  filter, with a contested badge when anything inside is contested. It shows counts only, never
+  labels, so no private witness's name can appear. Links touching a collapsed zone are bundled
+  into one edge per (zone, card) or (zone, zone) pair, labelled "N links", styled by the
+  strongest status (disputed > confirmed > suggested > rejected) with a contested halo. Rejected
+  links count only when shown. Links inside the zone are counted on the card. Clicking a group
+  card or bundle expands it.
+  - Selecting a contradiction expands every zone holding what it concerns (saved), and so does
+    selecting a node or link from a panel or using Focus victim.
+  - Search opens the zones holding hits while the query is active, without saving that state.
+    Enter keeps them open and zooms to the hits.
+  - The collapse state is saved per case in `localStorage`
+    (`crw.wall.collapsedZones.v1:<caseId>`) and is never sent to the API. Collapsing only hides
+    cards, so expanding restores their positions exactly. Group cards are not draggable and are
+    never persisted.
 
 ## Code map
 
 | file | role |
 |---|---|
 | `src/wall/mapping.ts` | the only payload → React Flow mapping (pure, unit-tested); view folding keeps object identity |
+| `src/wall/zones.ts` | collapsed zones: bundling, group summaries, auto-expand rules, localStorage (pure, unit-tested) |
 | `src/wall/focus.ts` | default-view target: the victim and his direct neighbours (pure, unit-tested) |
 | `src/wall/layout.ts` | deterministic initial layout: type zones + barycentre ordering |
 | `src/wall/visual.ts` | type colours, status edge styles |
-| `src/wall/EntityNode.tsx`, `WallEdge.tsx`, `TypeGlyph.tsx` | memoised cards and floating straight edges |
+| `src/wall/EntityNode.tsx`, `WallEdge.tsx`, `TypeGlyph.tsx` | memoised cards, zone headers, group cards, floating straight and bundled edges |
 | `src/panels/*` | contradictions and detail panels |
 | `src/api.ts` | typed API client |
