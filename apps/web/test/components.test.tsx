@@ -1,8 +1,8 @@
-import type { MediaMeta, NodeDetail } from '@crw/shared';
+import type { LinkDetail, MediaMeta, NodeDetail } from '@crw/shared';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContradictionsPanel } from '../src/panels/ContradictionsPanel';
-import { MediaList, NodeDetailView, StatusPill } from '../src/panels/DetailPanel';
+import { LinkDetailView, MediaList, NodeDetailView, StatusPill } from '../src/panels/DetailPanel';
 import { EntityCard } from '../src/wall/EntityNode';
 import { node, topic } from './fixtures';
 
@@ -173,6 +173,7 @@ function detail(over: Partial<NodeDetail['node']>): NodeDetail {
     contradictions: [],
     media: [],
     links: [],
+    audit: [],
   };
 }
 
@@ -184,6 +185,7 @@ describe('NodeDetailView privacy', () => {
         detail={detail({})}
         actor=""
         onEdit={async () => {}}
+        onChangeStatus={async () => {}}
         onSelectLink={noop}
         onSelectNode={noop}
         onSelectContradiction={noop}
@@ -206,6 +208,7 @@ describe('NodeDetailView privacy', () => {
         })}
         actor="mystic"
         onEdit={async () => {}}
+        onChangeStatus={async () => {}}
         onSelectLink={noop}
         onSelectNode={noop}
         onSelectContradiction={noop}
@@ -221,6 +224,7 @@ describe('NodeDetailView privacy', () => {
         detail={detail({})}
         actor=""
         onEdit={async () => {}}
+        onChangeStatus={async () => {}}
         onSelectLink={noop}
         onSelectNode={noop}
         onSelectContradiction={noop}
@@ -253,5 +257,223 @@ describe('MediaList (ADR-008)', () => {
     expect(screen.getByText('Caption text')).toBeTruthy();
     expect(screen.getByText(/audited reveal of sensitive files is future work/)).toBeTruthy();
     expect(container.querySelector('img')).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Review status control (ADR-018): node and link
+// ---------------------------------------------------------------------------------------------
+
+function renderNode(
+  over: Partial<NodeDetail['node']>,
+  actor = 'mystic',
+  extra: Partial<NodeDetail> = {},
+) {
+  const onChangeStatus = vi.fn(async () => {});
+  const noop = () => {};
+  render(
+    <NodeDetailView
+      detail={{ ...detail(over), ...extra }}
+      actor={actor}
+      onEdit={async () => {}}
+      onChangeStatus={onChangeStatus}
+      onSelectLink={noop}
+      onSelectNode={noop}
+      onSelectContradiction={noop}
+    />,
+  );
+  return {
+    onChangeStatus,
+    get control() {
+      return screen.getByTestId('entity-status-control');
+    },
+  };
+}
+
+const statusButtons = (control: HTMLElement) =>
+  within(control)
+    .getAllByRole('button')
+    .map((b) => b.textContent);
+
+describe('NodeDetailView status control (ADR-018 §1)', () => {
+  it.each([
+    ['suggested', ['Confirm', 'Dispute', 'Reject']],
+    ['confirmed', ['Dispute', 'Reject']],
+    ['disputed', ['Confirm', 'Reject']],
+  ] as const)('%s shows buttons for the allowed transitions only', (status, expected) => {
+    const { control } = renderNode({ status });
+    expect(statusButtons(control)).toEqual(expected);
+  });
+
+  it('rejected is terminal: no buttons', () => {
+    renderNode({ status: 'rejected' });
+    const control = screen.queryByTestId('entity-status-control');
+    expect(control).toBeNull();
+    expect(screen.getByText(/Rejected entities are final/)).toBeTruthy();
+  });
+
+  it('needs an actor: buttons are disabled without "Acting as"', () => {
+    const { control } = renderNode({}, '');
+    for (const b of within(control).getAllByRole('button')) {
+      expect((b as HTMLButtonElement).disabled).toBe(true);
+    }
+  });
+
+  it('confirm submits with an optional reason', async () => {
+    const { onChangeStatus } = renderNode({});
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    const submit = screen.getByRole('button', { name: 'Confirm entity' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(submit);
+    await vi.waitFor(() => expect(onChangeStatus).toHaveBeenCalledWith('confirmed', null));
+  });
+
+  it.each(['Dispute', 'Reject'] as const)(
+    '%s requires a reason: submit is disabled until the textarea has text',
+    async (verb) => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const { onChangeStatus } = renderNode({});
+      fireEvent.click(screen.getByRole('button', { name: verb }));
+      const box = screen.getByRole('textbox', { name: /Reason \(required/ });
+      const submit = screen.getByRole('button', { name: verb + ' entity' }) as HTMLButtonElement;
+      expect(submit.disabled).toBe(true);
+      fireEvent.change(box, { target: { value: '   ' } });
+      expect(submit.disabled).toBe(true);
+      fireEvent.change(box, { target: { value: '  duplicate of P002 ' } });
+      expect(submit.disabled).toBe(false);
+      fireEvent.click(submit);
+      const to = verb === 'Reject' ? 'rejected' : 'disputed';
+      await vi.waitFor(() => expect(onChangeStatus).toHaveBeenCalledWith(to, 'duplicate of P002'));
+      expect(confirm).toHaveBeenCalledTimes(verb === 'Reject' ? 1 : 0);
+      confirm.mockRestore();
+    },
+  );
+
+  it('asks for confirmation before rejecting and does nothing if declined', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { onChangeStatus } = renderNode({});
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /Reason/ }), {
+      target: { value: 'not a real entity' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject entity' }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(onChangeStatus).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it('shows the history with reasons, newest first', () => {
+    renderNode({ status: 'disputed' }, 'mystic', {
+      audit: [
+        {
+          id: 'a2',
+          action: 'node.status_change',
+          actorKind: 'human',
+          actorId: 'mystic',
+          from: 'confirmed',
+          to: 'disputed',
+          reason: 'EV044 places him elsewhere',
+          at: '2026-12-07T10:00:00Z',
+        },
+        {
+          id: 'a1',
+          action: 'node.status_change',
+          actorKind: 'human',
+          actorId: 'mystic',
+          from: 'suggested',
+          to: 'confirmed',
+          reason: null,
+          at: '2026-12-06T10:00:00Z',
+        },
+      ],
+    });
+    const items = within(screen.getByTestId('audit-history')).getAllByRole('listitem');
+    expect(items[0]?.textContent).toContain('confirmed → disputed');
+    expect(items[0]?.textContent).toContain('EV044 places him elsewhere');
+    expect(items[1]?.textContent).toContain('suggested → confirmed');
+  });
+});
+
+function linkDetail(
+  status: LinkDetail['link']['status'],
+  audit: LinkDetail['audit'] = [],
+): LinkDetail {
+  return {
+    caseId: 'test-case',
+    link: {
+      id: 'R010',
+      caseId: 'test-case',
+      fromId: 'P001',
+      toId: 'L001',
+      type: 'SEEN_AT',
+      qualifier: null,
+      status,
+      confidence: 0.5,
+      createdBy: 'investigator',
+      createdAt: '2026-12-04T00:00:00Z',
+      updatedAt: '2026-12-04T00:00:00Z',
+      provenance: null,
+      evidenceCount: 1,
+      unsourced: false,
+    },
+    source: { id: 'P001', type: 'Person', label: 'Jaryd' },
+    target: { id: 'L001', type: 'Location', label: 'Trail' },
+    seed: {},
+    evidence: [],
+    corroboration: { independentSources: 0, score: 0, groups: [] },
+    documents: [],
+    contradictions: [],
+    audit,
+  };
+}
+
+describe('LinkDetailView status control (ADR-018 §2)', () => {
+  it('requires a reason to dispute a link and shows reasons in history', async () => {
+    const onChangeStatus = vi.fn(async () => {});
+    render(
+      <LinkDetailView
+        detail={linkDetail('confirmed', [
+          {
+            id: 'a1',
+            action: 'link.status_change',
+            actorKind: 'human',
+            actorId: 'mystic',
+            from: 'suggested',
+            to: 'confirmed',
+            reason: 'EV001',
+            at: '2026-12-05T00:00:00Z',
+          },
+        ])}
+        actor="mystic"
+        onChangeStatus={onChangeStatus}
+        onSelectNode={() => {}}
+        onSelectContradiction={() => {}}
+      />,
+    );
+    const control = screen.getByTestId('link-status-control');
+    expect(statusButtons(control)).toEqual(['Dispute', 'Reject']);
+    fireEvent.click(screen.getByRole('button', { name: 'Dispute' }));
+    const submit = screen.getByRole('button', { name: 'Dispute link' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(screen.getByRole('textbox', { name: /Reason \(required/ }), {
+      target: { value: 'EV012' },
+    });
+    fireEvent.click(submit);
+    await vi.waitFor(() => expect(onChangeStatus).toHaveBeenCalledWith('disputed', 'EV012'));
+    expect(screen.getByTestId('audit-history').textContent).toContain('EV001');
+  });
+
+  it('rejected links show no buttons', () => {
+    render(
+      <LinkDetailView
+        detail={linkDetail('rejected')}
+        actor="mystic"
+        onChangeStatus={async () => {}}
+        onSelectNode={() => {}}
+        onSelectContradiction={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId('link-status-control')).toBeNull();
+    expect(screen.getByText(/Rejected links are final/)).toBeTruthy();
   });
 });

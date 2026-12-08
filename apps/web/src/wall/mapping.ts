@@ -231,6 +231,22 @@ export function withLinkStatus(
 }
 
 /**
+ * Replace one entity's status in place (after a human entity review, ADR-018). Keeps every other
+ * node object identical.
+ */
+export function withNodeStatus(
+  nodes: WallFlowNode[],
+  nodeId: string,
+  status: LinkStatus,
+): WallFlowNode[] {
+  return nodes.map((n) => {
+    if (n.id !== nodeId || n.type !== 'entity') return n;
+    const en = n as EntityFlowNode;
+    return { ...en, data: { ...en.data, entity: { ...en.data.entity, status } } };
+  });
+}
+
+/**
  * What a contradiction highlights: the nodes and links it CONCERNS (ADR-006 §4), plus the
  * endpoints of concerned links so the link is visible in context.
  */

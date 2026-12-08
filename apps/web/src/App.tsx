@@ -28,7 +28,8 @@ import { api, type ContradictionsResponse } from './api';
 import { ContradictionsPanel } from './panels/ContradictionsPanel';
 import { LinkDetailView, NodeDetailView } from './panels/DetailPanel';
 import { CardActionsContext, EntityNode, ZoneNode, type CardActions } from './wall/EntityNode';
-import { computeLayout } from './wall/layout';
+import { findVictimFocus, readableFocusIds, type FocusTarget } from './wall/focus';
+import { CARD_H, CARD_W, computeLayout } from './wall/layout';
 import {
   applyEdgeView,
   applyNodeView,
@@ -38,6 +39,7 @@ import {
   defaultView,
   highlightForContradiction,
   withLinkStatus,
+  withNodeStatus,
   type EntityFlowNode,
   type SavedPosition,
   type Selection,
@@ -55,6 +57,9 @@ const edgeTypes: EdgeTypes = { wall: WallEdge };
 const DEFAULT_CASE = 'atadero-1999';
 const ACTOR_KEY = 'crw.actor';
 const SAVE_DEBOUNCE_MS = 600;
+/** Default view (ADR-018 §3): the victim and his direct neighbours, at a readable zoom. */
+const VICTIM_FOCUS = { padding: 0.12, maxZoom: 1, minZoom: 0.6 } as const;
+const FIT_ALL = { padding: 0.04 } as const;
 
 interface CaseData {
   caseId: string;
@@ -180,6 +185,32 @@ function WallPage() {
   const viewRef = useRef(view);
   viewRef.current = view;
 
+  /** Zoom to the victim and the neighbours that fit at a readable zoom; else fit everything. */
+  const fitFocus = useCallback(
+    (focus: FocusTarget | null, current: readonly WallFlowNode[], duration?: number) => {
+      if (!focus) return rf.fitView({ ...FIT_ALL, duration });
+      const pane = document.querySelector('.react-flow')?.getBoundingClientRect();
+      const positions = new Map(
+        current.filter((x) => x.type === 'entity' && !x.hidden).map((x) => [x.id, x.position]),
+      );
+      const ids = pane
+        ? readableFocusIds(
+            focus,
+            positions,
+            { width: pane.width, height: pane.height },
+            {
+              minZoom: VICTIM_FOCUS.minZoom,
+              cardWidth: CARD_W,
+              cardHeight: CARD_H,
+              padding: VICTIM_FOCUS.padding,
+            },
+          )
+        : focus.nodeIds;
+      return rf.fitView({ nodes: ids.map((id) => ({ id })), ...VICTIM_FOCUS, duration });
+    },
+    [rf],
+  );
+
   // Build elements when case data arrives.
   useEffect(() => {
     if (!data) {
@@ -192,11 +223,20 @@ function WallPage() {
     const e = applyEdgeView(buildFlowEdges(data.payload), n, viewRef.current);
     setNodes(n);
     setEdges(e);
-    const raf = requestAnimationFrame(() =>
-      requestAnimationFrame(() => void rf.fitView({ padding: 0.04 })),
-    );
-    return () => cancelAnimationFrame(raf);
-  }, [data, rf]);
+    // No saved viewport exists yet, so the initial view is the victim and his neighbours
+    // (ADR-018 §3); fit view is the fallback when no victim is found.
+    const focus = findVictimFocus(data.payload, {
+      visibleStatuses: viewRef.current.visibleStatuses,
+    });
+    let raf2 = 0;
+    const raf = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => void fitFocus(focus, n));
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      cancelAnimationFrame(raf2);
+    };
+  }, [data, fitFocus]);
 
   // Fold view changes into existing elements (identity preserved where unchanged).
   useEffect(() => {
@@ -408,6 +448,29 @@ function WallPage() {
     [caseId, actor],
   );
 
+  const changeNodeStatus = useCallback(
+    async (nodeId: string, from: LinkStatus, to: LinkStatus, reason: string | null) => {
+      if (!caseId) return;
+      const res = await api.changeNodeStatus(caseId, nodeId, {
+        actor: actor.trim(),
+        to,
+        expectedFrom: from,
+        reason,
+      });
+      setNodes((prev) => withNodeStatus(prev, nodeId, res.node.status));
+      setDetailVersion((v) => v + 1);
+    },
+    [caseId, actor],
+  );
+
+  const victimFocus = useMemo(
+    () => (data ? findVictimFocus(data.payload, { visibleStatuses }) : null),
+    [data, visibleStatuses],
+  );
+  const focusVictim = useCallback(() => {
+    void fitFocus(victimFocus, nodesRef.current, 400);
+  }, [fitFocus, victimFocus]);
+
   const relayout = useCallback(() => {
     if (!data) return;
     const layout = computeLayout(data.payload);
@@ -423,7 +486,7 @@ function WallPage() {
     );
     queueMicrotask(() => {
       queueSave(moved);
-      void rf.fitView({ padding: 0.04, duration: 300 });
+      void rf.fitView({ ...FIT_ALL, duration: 300 });
     });
   }, [data, queueSave, rf]);
 
@@ -566,21 +629,36 @@ function WallPage() {
           );
         })}
         <span className="crw-spacer" />
-        <button
-          type="button"
-          className="crw-btn crw-btn-small"
-          onClick={() => void rf.fitView({ padding: 0.04, duration: 300 })}
-        >
-          Fit view
-        </button>
-        <button
-          type="button"
-          className="crw-btn crw-btn-small"
-          onClick={relayout}
-          title="Re-run the deterministic layout for unpinned cards"
-        >
-          Re-layout
-        </button>
+        <span className="crw-view-actions">
+          <button
+            type="button"
+            className="crw-btn crw-btn-small"
+            onClick={focusVictim}
+            disabled={!victimFocus}
+            title={
+              victimFocus
+                ? 'Return to the default view: the victim and his direct neighbours'
+                : 'No victim card found in this case'
+            }
+          >
+            Focus victim
+          </button>
+          <button
+            type="button"
+            className="crw-btn crw-btn-small"
+            onClick={() => void rf.fitView({ ...FIT_ALL, duration: 300 })}
+          >
+            Fit view
+          </button>
+          <button
+            type="button"
+            className="crw-btn crw-btn-small"
+            onClick={relayout}
+            title="Re-run the deterministic layout for unpinned cards"
+          >
+            Re-layout
+          </button>
+        </span>
       </div>
 
       <div className="crw-main">
@@ -680,6 +758,9 @@ function WallPage() {
                 detail={detail.data}
                 actor={actor}
                 onEdit={(body) => editCard(detail.data.node.id, body)}
+                onChangeStatus={(to, reason) =>
+                  changeNodeStatus(detail.data.node.id, detail.data.node.status, to, reason)
+                }
                 onSelectLink={(id) => selectEntity('link', id)}
                 onSelectNode={(id) => selectEntity('node', id)}
                 onSelectContradiction={(id) => selectContradiction(id)}

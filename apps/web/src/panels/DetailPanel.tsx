@@ -1,5 +1,9 @@
 import {
   LINK_STATUS_TRANSITIONS,
+  NODE_STATUS_TRANSITIONS,
+  REVIEW_REASON_MAX,
+  reasonRequiredFor,
+  type AuditEntry,
   type ContradictionRef,
   type Corroboration,
   type EvidenceDetail,
@@ -218,6 +222,170 @@ function ActorHint({ actor }: { actor: string }) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Review status control and history (links and entities; ADR-017 §5, ADR-018)
+// ---------------------------------------------------------------------------------------------
+
+const STATUS_VERB: Record<LinkStatus, string> = {
+  suggested: 'Mark suggested',
+  confirmed: 'Confirm',
+  disputed: 'Dispute',
+  rejected: 'Reject',
+};
+
+export interface StatusReviewProps {
+  /** 'link' or 'entity', used in prompts and labels. */
+  noun: 'link' | 'entity';
+  id: string;
+  status: LinkStatus;
+  transitions: Readonly<Record<LinkStatus, readonly LinkStatus[]>>;
+  actor: string;
+  onChange: (to: LinkStatus, reason: string | null) => Promise<void>;
+}
+
+/**
+ * Buttons for the allowed transitions only. Choosing one opens an inline form; for `rejected` and
+ * `disputed` the reason textarea is required and submit stays disabled until it has text
+ * (ADR-018 §2). Rejecting asks for confirmation first, since rejected is terminal.
+ */
+export function StatusReview({
+  noun,
+  id,
+  status,
+  transitions,
+  actor,
+  onChange,
+}: StatusReviewProps) {
+  const [target, setTarget] = useState<LinkStatus | null>(null);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setTarget(null);
+    setReason('');
+    setError(null);
+  }, [id, status]);
+  const options = transitions[status];
+
+  if (options.length === 0) {
+    return (
+      <p className="crw-small">
+        Rejected {noun === 'link' ? 'links' : 'entities'} are final and kept for audit
+        {noun === 'link' ? ' (ADR-001 §4)' : ' (ADR-018)'}.
+      </p>
+    );
+  }
+
+  const required = target !== null && reasonRequiredFor(target);
+  const trimmed = reason.trim();
+  const canSubmit = !busy && actor.trim() !== '' && (!required || trimmed !== '');
+
+  const submit = async () => {
+    if (!target || !canSubmit) return;
+    if (
+      target === 'rejected' &&
+      !window.confirm(
+        'Reject ' +
+          id +
+          '? Rejected is final' +
+          (noun === 'link' ? ' (a new link is needed to revive it).' : '.'),
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await onChange(target, trimmed || null);
+      setTarget(null);
+      setReason('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="crw-form" data-testid={noun + '-status-control'}>
+      <div className="crw-row">
+        {options.map((to) => (
+          <button
+            key={to}
+            type="button"
+            className={'crw-btn crw-btn-status-' + to + (target === to ? ' is-active' : '')}
+            aria-pressed={target === to}
+            disabled={busy || !actor.trim()}
+            onClick={() => {
+              setTarget(to);
+              setError(null);
+            }}
+          >
+            {STATUS_VERB[to]}
+          </button>
+        ))}
+      </div>
+      <ActorHint actor={actor} />
+      {target && (
+        <div className="crw-reason-box">
+          <label>
+            {required
+              ? 'Reason (required to mark ' + target + ')'
+              : 'Reason (optional, e.g. evidence id)'}
+            <textarea
+              rows={3}
+              value={reason}
+              maxLength={REVIEW_REASON_MAX}
+              aria-required={required}
+              placeholder={
+                required ? 'Why? e.g. which evidence contradicts it' : 'e.g. EV012 confirms'
+              }
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </label>
+          <div className="crw-row">
+            <button
+              type="button"
+              className={'crw-btn crw-btn-primary crw-btn-status-' + target}
+              disabled={!canSubmit}
+              onClick={() => void submit()}
+            >
+              {STATUS_VERB[target]} {noun}
+            </button>
+            <button type="button" className="crw-btn" onClick={() => setTarget(null)}>
+              Cancel
+            </button>
+            {required && !trimmed && <span className="crw-small">A reason is required.</span>}
+          </div>
+        </div>
+      )}
+      {error && <p className="crw-error">{error}</p>}
+    </div>
+  );
+}
+
+function describeAudit(a: AuditEntry): string {
+  if (a.action === 'node.card_edit') return a.to ? 'label edited' : 'notes edited';
+  return (a.from ?? '—') + ' → ' + (a.to ?? '—');
+}
+
+/** Detail-panel history, newest first, with the reason for each decision. */
+export function AuditHistory({ entries }: { entries: AuditEntry[] }) {
+  if (entries.length === 0) return <p className="crw-small crw-muted">No review history.</p>;
+  return (
+    <ul className="crw-audit" data-testid="audit-history">
+      {entries.map((a) => (
+        <li key={a.id} className="crw-small">
+          <span>
+            {a.at.slice(0, 16).replace('T', ' ')} · {a.actorId}: {describeAudit(a)}
+          </span>
+          {a.reason && <q className="crw-audit-reason">{a.reason}</q>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
 // Node detail
 // ---------------------------------------------------------------------------------------------
 
@@ -225,6 +393,7 @@ export interface NodeDetailViewProps {
   detail: NodeDetail;
   actor: string;
   onEdit: (body: { label?: string; notes?: string }) => Promise<void>;
+  onChangeStatus: (to: LinkStatus, reason: string | null) => Promise<void>;
   onSelectLink: (id: string) => void;
   onSelectNode: (id: string) => void;
   onSelectContradiction: (id: string) => void;
@@ -234,6 +403,7 @@ export function NodeDetailView({
   detail,
   actor,
   onEdit,
+  onChangeStatus,
   onSelectLink,
   onSelectNode,
   onSelectContradiction,
@@ -307,6 +477,18 @@ export function NodeDetailView({
       {n.originalLabel && n.originalLabel !== n.label && (
         <p className="crw-small">Original label: {n.originalLabel}</p>
       )}
+
+      <Section title="Review status">
+        <StatusReview
+          noun="entity"
+          id={n.id}
+          status={n.status}
+          transitions={NODE_STATUS_TRANSITIONS}
+          actor={actor}
+          onChange={onChangeStatus}
+        />
+        <AuditHistory entries={detail.audit} />
+      </Section>
 
       <Section title="Card">
         {editing ? (
@@ -438,32 +620,6 @@ export function LinkDetailView({
   onSelectContradiction,
 }: LinkDetailViewProps) {
   const l = detail.link;
-  const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    setReason('');
-    setError(null);
-  }, [l.id, l.status]);
-  const options = LINK_STATUS_TRANSITIONS[l.status];
-
-  const change = async (to: LinkStatus) => {
-    if (
-      to === 'rejected' &&
-      !window.confirm('Reject ' + l.id + '? Rejected is final (a new link is needed to revive it).')
-    ) {
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await onChangeStatus(to, reason.trim() || null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="crw-detail" aria-label={'Link ' + l.id}>
@@ -499,41 +655,15 @@ export function LinkDetailView({
       )}
 
       <Section title="Review status">
-        {options.length === 0 ? (
-          <p className="crw-small">Rejected links are final and kept for audit (ADR-001 §4).</p>
-        ) : (
-          <div className="crw-form">
-            <label>
-              Reason (optional, e.g. evidence id)
-              <input value={reason} maxLength={2000} onChange={(e) => setReason(e.target.value)} />
-            </label>
-            <div className="crw-row">
-              {options.map((to) => (
-                <button
-                  key={to}
-                  type="button"
-                  className={'crw-btn crw-btn-status-' + to}
-                  disabled={busy || !actor.trim()}
-                  onClick={() => void change(to)}
-                >
-                  Mark {to}
-                </button>
-              ))}
-            </div>
-            <ActorHint actor={actor} />
-            {error && <p className="crw-error">{error}</p>}
-          </div>
-        )}
-        {detail.audit.length > 0 && (
-          <ul className="crw-audit">
-            {detail.audit.map((a) => (
-              <li key={a.id} className="crw-small">
-                {a.at.slice(0, 16).replace('T', ' ')} · {a.actorId}: {a.from} → {a.to}
-                {a.reason ? ' (' + a.reason + ')' : ''}
-              </li>
-            ))}
-          </ul>
-        )}
+        <StatusReview
+          noun="link"
+          id={l.id}
+          status={l.status}
+          transitions={LINK_STATUS_TRANSITIONS}
+          actor={actor}
+          onChange={onChangeStatus}
+        />
+        <AuditHistory entries={detail.audit} />
       </Section>
 
       <Section title="Evidence" count={detail.evidence.length}>

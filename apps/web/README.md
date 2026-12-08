@@ -28,14 +28,23 @@ pnpm --filter web test                                 # vitest + jsdom + Testin
   intentional reveal that shows only a placeholder and caption (no image; audited reveal is
   future work).
 - **Hand editing** (needs a name in "Acting as"): drag cards (positions saved, debounced 600 ms),
-  pin/unpin, edit label/notes, change link status (confirm/dispute/reject per the status machine).
-- Search (Enter zooms to hits), type and status filters, fit view, minimap, controls, Re-layout.
+  pin/unpin, edit label/notes, and review **link and entity status** (ADR-018): the detail panel
+  shows buttons for the allowed transitions only (rejected is final, so none). Choosing one opens
+  an inline reason box; for **reject and dispute the reason is required** and the submit button
+  stays disabled until it has text; reject asks for confirmation. The panel's history lists each
+  change with its actor and reason. Layout is one shared layout per case (ADR-017).
+- **Default view** (ADR-018 §3): on load the wall zooms to Jaryd Atadero (P001, found by
+  `findVictimFocus` in `src/wall/focus.ts`) and his direct neighbours over visible links; if no
+  victim card is found it fits the whole wall. **Focus victim** returns to that view and
+  **Fit view** shows everything.
+- Search (Enter zooms to hits), type and status filters, minimap, controls, Re-layout.
 
 ## Code map
 
 | file | role |
 |---|---|
 | `src/wall/mapping.ts` | the only payload → React Flow mapping (pure, unit-tested); view folding keeps object identity |
+| `src/wall/focus.ts` | default-view target: the victim and his direct neighbours (pure, unit-tested) |
 | `src/wall/layout.ts` | deterministic initial layout: type zones + barycentre ordering |
 | `src/wall/visual.ts` | type colours, status edge styles |
 | `src/wall/EntityNode.tsx`, `WallEdge.tsx`, `TypeGlyph.tsx` | memoised cards and floating straight edges |

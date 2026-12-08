@@ -10,6 +10,7 @@ import type {
   NodeDetail,
   Relationship,
   WallLayout,
+  WallNode,
 } from '@crw/shared';
 
 /**
@@ -65,6 +66,19 @@ export interface LinkStatusResponse {
   unsourced: boolean;
 }
 
+export interface NodeStatusResponse {
+  node: WallNode;
+  audit: AuditEvent;
+}
+
+/** Body for a review status change. `reason` is required for rejected / disputed (ADR-018 §2). */
+export interface StatusChangeBody {
+  actor: string;
+  to: LinkStatus;
+  expectedFrom?: LinkStatus;
+  reason?: string | null;
+}
+
 export interface CardEditResponse {
   audit: AuditEvent;
   label: string;
@@ -117,14 +131,16 @@ export const api = {
     nodeId: string,
     body: { actor: string; label?: string; notes?: string },
   ) => request<CardEditResponse>('PATCH', '/cases/' + enc(caseId) + '/nodes/' + enc(nodeId), body),
-  changeLinkStatus: (
-    caseId: string,
-    linkId: string,
-    body: { actor: string; to: LinkStatus; expectedFrom?: LinkStatus; reason?: string | null },
-  ) =>
+  changeLinkStatus: (caseId: string, linkId: string, body: StatusChangeBody) =>
     request<LinkStatusResponse>(
       'POST',
       '/cases/' + enc(caseId) + '/links/' + enc(linkId) + '/status',
+      body,
+    ),
+  changeNodeStatus: (caseId: string, nodeId: string, body: StatusChangeBody) =>
+    request<NodeStatusResponse>(
+      'POST',
+      '/cases/' + enc(caseId) + '/nodes/' + enc(nodeId) + '/status',
       body,
     ),
 };
