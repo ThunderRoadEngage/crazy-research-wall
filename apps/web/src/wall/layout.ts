@@ -32,7 +32,7 @@ export const ZONES: readonly Zone[] = [
   { key: 'item', title: 'Items & vehicles', types: ['Item', 'Vehicle'] },
   { key: 'doc', title: 'Documents', types: ['Document'] },
 ];
-const OTHER_ZONE: Zone = { key: 'other', title: 'Other', types: [] };
+export const OTHER_ZONE: Zone = { key: 'other', title: 'Other', types: [] };
 
 export interface ZoneBox {
   key: string;
@@ -51,6 +51,11 @@ export interface LayoutResult {
 
 function zoneOf(type: string): Zone {
   return ZONES.find((z) => z.types.includes(type as NodeType)) ?? OTHER_ZONE;
+}
+
+/** Key of the type zone a node type belongs to (`other` for types without a zone). */
+export function zoneKeyOf(type: string): string {
+  return zoneOf(type).key;
 }
 
 function byId(a: string, b: string) {

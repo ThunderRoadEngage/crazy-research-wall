@@ -6,8 +6,9 @@ import {
   type InternalNode,
 } from '@xyflow/react';
 import { memo } from 'react';
-import type { WallEdgeData, WallFlowEdge } from './mapping';
+import type { BundleEdgeData, BundleFlowEdge, WallEdgeData, WallFlowEdge } from './mapping';
 import { edgeVisual, linkLabel } from './visual';
+import { bundleLabel, bundleTitle } from './zones';
 
 /** Labels appear for every edge once zoomed in this far; otherwise only for emphasized edges. */
 export const LABEL_ZOOM = 0.85;
@@ -103,6 +104,74 @@ export const WallEdge = memo(function WallEdge({
         labelBgPadding={[4, 2]}
         labelBgBorderRadius={3}
       />
+    </>
+  );
+});
+
+/**
+ * Aggregate edge for links touching a collapsed zone (ADR-019): one per (collapsed zone, visible
+ * card) or (collapsed zone, collapsed zone), styled by the strongest bundled status (disputed >
+ * confirmed > suggested > rejected) and a little thicker with the count, with a red/amber halo
+ * when any bundled link is contested. Labelled "N links" when N > 1; a single-link bundle is
+ * labelled only when emphasized, to keep the canvas readable. No arrowheads (mixed directions).
+ */
+export const BundleEdge = memo(function BundleEdge({
+  id,
+  source,
+  target,
+  data,
+}: EdgeProps<BundleFlowEdge>) {
+  const s = useInternalNode(source);
+  const t = useInternalNode(target);
+  if (!s || !t || !data) return null;
+  const d = data as BundleEdgeData;
+  const b = d.bundle;
+  const p1 = borderPoint(s, centre(t).x, centre(t).y);
+  const p2 = borderPoint(t, centre(s).x, centre(s).y);
+  const path = 'M' + p1.x + ',' + p1.y + ' L' + p2.x + ',' + p2.y;
+  const v = edgeVisual(b.status, { highlighted: d.highlighted, dimmed: d.dimmed });
+  const width = v.strokeWidth + Math.min(3, Math.log2(b.count));
+  // Single-link bundles are only labelled when emphasized: dozens of "1 link" labels around a
+  // collapsed zone add clutter, not information (the tooltip still says "1 link").
+  const showLabel = !d.dimmed && (b.count > 1 || d.emphasized);
+  const disputed = b.status === 'disputed';
+  return (
+    <>
+      {b.contested && !d.dimmed && (
+        <path
+          d={path}
+          fill="none"
+          stroke={b.contested === 'unresolved' ? '#ef4444' : '#f59e0b'}
+          strokeWidth={width + 6}
+          strokeOpacity={0.22}
+          strokeLinecap="round"
+        />
+      )}
+      <BaseEdge
+        id={id}
+        path={path}
+        interactionWidth={14}
+        className="crw-bundle-edge"
+        style={{
+          stroke: v.stroke,
+          strokeWidth: width,
+          strokeDasharray: v.strokeDasharray,
+          opacity: v.opacity,
+        }}
+        label={showLabel ? (b.contested ? '⚑ ' : '') + bundleLabel(b.count) : undefined}
+        labelX={(p1.x + p2.x) / 2}
+        labelY={(p1.y + p2.y) / 2}
+        labelStyle={{ fontSize: 11, fontWeight: 700, fill: disputed ? '#92400e' : '#334155' }}
+        labelShowBg
+        labelBgStyle={{
+          fill: disputed ? '#fef3c7' : '#f8fafc',
+          fillOpacity: 0.95,
+          stroke: b.contested ? (b.contested === 'unresolved' ? '#fca5a5' : '#fcd34d') : '#94a3b8',
+        }}
+        labelBgPadding={[5, 2]}
+        labelBgBorderRadius={8}
+      />
+      <title>{bundleTitle(b)}</title>
     </>
   );
 });

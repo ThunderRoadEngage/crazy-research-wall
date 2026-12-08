@@ -27,20 +27,34 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type ContradictionsResponse } from './api';
 import { ContradictionsPanel } from './panels/ContradictionsPanel';
 import { LinkDetailView, NodeDetailView } from './panels/DetailPanel';
-import { CardActionsContext, EntityNode, ZoneNode, type CardActions } from './wall/EntityNode';
-import { findVictimFocus, readableFocusIds, type FocusTarget } from './wall/focus';
-import { CARD_H, CARD_W, computeLayout } from './wall/layout';
 import {
+  CardActionsContext,
+  EntityNode,
+  GroupNode,
+  ZoneNode,
+  type CardActions,
+} from './wall/EntityNode';
+import { findVictimFocus, readableFocusIds, type FocusTarget } from './wall/focus';
+import { CARD_H, CARD_W, computeLayout, zoneKeyOf } from './wall/layout';
+import {
+  applyBundleView,
   applyEdgeView,
+  applyGroupView,
   applyNodeView,
   buildFlowEdges,
   buildFlowNodes,
   countByType,
   defaultView,
   highlightForContradiction,
+  matchesSearch,
+  placementFor,
+  positionsToSave,
   withLinkStatus,
   withNodeStatus,
+  type BundleFlowEdge,
+  type DisplayFlowEdge,
   type EntityFlowNode,
+  type GroupFlowNode,
   type SavedPosition,
   type Selection,
   type WallFlowEdge,
@@ -49,11 +63,33 @@ import {
 } from './wall/mapping';
 import { TypeGlyph } from './wall/TypeGlyph';
 import { edgeVisual, typeStyle } from './wall/visual';
-import { WallEdge } from './wall/WallEdge';
+import { BundleEdge, WallEdge } from './wall/WallEdge';
+import {
+  ZONE_KEYS,
+  browserStore,
+  bundleLinks,
+  effectiveCollapsed,
+  expandZones,
+  fitTargetsForView,
+  loadCollapsedZones,
+  saveCollapsedZones,
+  toggleZone as toggleZoneIn,
+  zoneOfGroupId,
+  zonesForContradiction,
+  zonesForSelection,
+  zonesHolding,
+  type CollapsedZones,
+} from './wall/zones';
 
 // Defined once at module level so React Flow never sees new type maps (perf).
-const nodeTypes: NodeTypes = { entity: EntityNode, zone: ZoneNode };
-const edgeTypes: EdgeTypes = { wall: WallEdge };
+const nodeTypes: NodeTypes = { entity: EntityNode, zone: ZoneNode, zoneGroup: GroupNode };
+const edgeTypes: EdgeTypes = { wall: WallEdge, bundle: BundleEdge };
+const NO_ZONES: ReadonlySet<string> = new Set();
+
+/** Run after React has committed and React Flow has measured newly shown cards. */
+function afterRender(fn: () => void) {
+  requestAnimationFrame(() => requestAnimationFrame(fn));
+}
 const DEFAULT_CASE = 'atadero-1999';
 const ACTOR_KEY = 'crw.actor';
 const SAVE_DEBOUNCE_MS = 600;
@@ -83,9 +119,15 @@ export function App() {
 }
 
 function WallPage() {
-  const rf = useReactFlow<WallFlowNode, WallFlowEdge>();
+  const rf = useReactFlow<WallFlowNode, DisplayFlowEdge>();
   const [cases, setCases] = useState<Case[]>([]);
   const [caseId, setCaseId] = useState<string | null>(initialCaseFromUrl());
+  // Collapsed zones, saved per browser and per case in localStorage (ADR-019); never sent to
+  // the API. Kept with its caseId so a case switch never writes one case's state under another.
+  const [collapse, setCollapse] = useState<{ caseId: string | null; keys: CollapsedZones }>(() => {
+    const cid = initialCaseFromUrl();
+    return { caseId: cid, keys: cid ? loadCollapsedZones(browserStore(), cid) : new Set() };
+  });
   const [data, setData] = useState<CaseData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [nodes, setNodes] = useState<WallFlowNode[]>([]);
@@ -117,6 +159,23 @@ function WallPage() {
   useEffect(() => {
     localStorage.setItem(ACTOR_KEY, actor);
   }, [actor]);
+
+  // Load the saved collapse state when the case changes; save it whenever it changes.
+  useEffect(() => {
+    if (!caseId) return;
+    setCollapse((cur) =>
+      cur.caseId === caseId ? cur : { caseId, keys: loadCollapsedZones(browserStore(), caseId) },
+    );
+  }, [caseId]);
+  useEffect(() => {
+    if (collapse.caseId) saveCollapsedZones(browserStore(), collapse.caseId, collapse.keys);
+  }, [collapse]);
+  const updateCollapsed = useCallback((fn: (cur: CollapsedZones) => CollapsedZones) => {
+    setCollapse((cur) => {
+      const keys = fn(cur.keys);
+      return keys === cur.keys ? cur : { caseId: cur.caseId, keys };
+    });
+  }, []);
 
   // Debounced search.
   useEffect(() => {
@@ -178,37 +237,92 @@ function WallPage() {
     return c ? highlightForContradiction(c, data.payload.edges) : null;
   }, [data, highlightId]);
 
+  // Zones holding live search hits are drawn open without changing the saved state; Enter in
+  // the search box commits that expansion. Keyed by a string so drags do not rebuild the view.
+  const searchZoneKey = useMemo(() => {
+    if (!search.trim()) return '';
+    const zones = new Set<string>();
+    for (const n of nodes) {
+      if (n.type === 'entity' && matchesSearch((n as EntityFlowNode).data.entity, search)) {
+        zones.add(zoneKeyOf((n as EntityFlowNode).data.entity.type));
+      }
+    }
+    return ZONE_KEYS.filter((k) => zones.has(k)).join(',');
+  }, [nodes, search]);
+  const searchZones: ReadonlySet<string> = useMemo(
+    () => (searchZoneKey ? new Set(searchZoneKey.split(',')) : NO_ZONES),
+    [searchZoneKey],
+  );
+  const savedCollapsed = collapse.keys;
+  const collapsed = useMemo(
+    () => effectiveCollapsed(savedCollapsed, searchZones),
+    [savedCollapsed, searchZones],
+  );
+  const forcedOpen = useMemo(
+    () =>
+      searchZones.size === 0
+        ? NO_ZONES
+        : new Set([...searchZones].filter((z) => savedCollapsed.has(z))),
+    [savedCollapsed, searchZones],
+  );
+
   const view: WallView = useMemo(
-    () => ({ hiddenTypes, visibleStatuses, search, highlight, selection }),
-    [hiddenTypes, visibleStatuses, search, highlight, selection],
+    () => ({ hiddenTypes, visibleStatuses, search, highlight, selection, collapsed, forcedOpen }),
+    [hiddenTypes, visibleStatuses, search, highlight, selection, collapsed, forcedOpen],
   );
   const viewRef = useRef(view);
   viewRef.current = view;
 
-  /** Zoom to the victim and the neighbours that fit at a readable zoom; else fit everything. */
+  const zoneOfNode = useMemo(
+    () =>
+      new Map<string, string>(data ? data.payload.nodes.map((n) => [n.id, zoneKeyOf(n.type)]) : []),
+    [data],
+  );
+
+  /**
+   * The victim and the neighbours that fit at a readable zoom. Cards in collapsed zones count
+   * (they are only hidden); cards hidden by a type filter do not.
+   */
+  const readableFocus = useCallback((focus: FocusTarget, current: readonly WallFlowNode[]) => {
+    const pane = document.querySelector('.react-flow')?.getBoundingClientRect();
+    const hiddenTypesNow = viewRef.current.hiddenTypes;
+    const positions = new Map(
+      current
+        .filter(
+          (x) => x.type === 'entity' && !hiddenTypesNow.has((x as EntityFlowNode).data.entity.type),
+        )
+        .map((x) => [x.id, x.position]),
+    );
+    return pane
+      ? readableFocusIds(
+          focus,
+          positions,
+          { width: pane.width, height: pane.height },
+          {
+            minZoom: VICTIM_FOCUS.minZoom,
+            cardWidth: CARD_W,
+            cardHeight: CARD_H,
+            padding: VICTIM_FOCUS.padding,
+          },
+        )
+      : focus.nodeIds;
+  }, []);
+
+  /**
+   * Initial view: zoom to the victim focus; a card in a collapsed zone is stood in for by its
+   * group card, so a saved collapse state survives a reload. Fit everything if no victim.
+   */
   const fitFocus = useCallback(
     (focus: FocusTarget | null, current: readonly WallFlowNode[], duration?: number) => {
       if (!focus) return rf.fitView({ ...FIT_ALL, duration });
-      const pane = document.querySelector('.react-flow')?.getBoundingClientRect();
-      const positions = new Map(
-        current.filter((x) => x.type === 'entity' && !x.hidden).map((x) => [x.id, x.position]),
+      const ids = fitTargetsForView(
+        readableFocus(focus, current),
+        zoneOfNode,
+        viewRef.current.collapsed,
       );
-      const ids = pane
-        ? readableFocusIds(
-            focus,
-            positions,
-            { width: pane.width, height: pane.height },
-            {
-              minZoom: VICTIM_FOCUS.minZoom,
-              cardWidth: CARD_W,
-              cardHeight: CARD_H,
-              padding: VICTIM_FOCUS.padding,
-            },
-          )
-        : focus.nodeIds;
       return rf.fitView({ nodes: ids.map((id) => ({ id })), ...VICTIM_FOCUS, duration });
     },
-    [rf],
+    [rf, readableFocus, zoneOfNode],
   );
 
   // Build elements when case data arrives.
@@ -219,8 +333,20 @@ function WallPage() {
       return;
     }
     const layout = computeLayout(data.payload);
-    const n = applyNodeView(buildFlowNodes(data.payload, layout, data.saved), viewRef.current);
-    const e = applyEdgeView(buildFlowEdges(data.payload), n, viewRef.current);
+    const v = viewRef.current;
+    const { internal } = bundleLinks(
+      data.payload.edges,
+      placementFor(data.payload.nodes, v),
+      v.collapsed,
+      v.visibleStatuses,
+      v.highlight?.linkIds,
+    );
+    const n = applyGroupView(
+      applyNodeView(buildFlowNodes(data.payload, layout, data.saved), v),
+      v,
+      internal,
+    );
+    const e = applyEdgeView(buildFlowEdges(data.payload), n, v);
     setNodes(n);
     setEdges(e);
     // No saved viewport exists yet, so the initial view is the victim and his neighbours
@@ -244,6 +370,53 @@ function WallPage() {
     setNodes((prev) => applyNodeView(prev, view));
     setEdges((prev) => applyEdgeView(prev, viewNodes, view));
   }, [view]);
+
+  // ---- collapsed zones: bundled edges and group cards (ADR-019) -----------------------------
+
+  const links = useMemo(() => edges.map((e) => (e.data as WallFlowEdge['data'])!.link), [edges]);
+  const placement = useMemo(
+    () => (data ? placementFor(data.payload.nodes, { hiddenTypes, highlight }) : new Map()),
+    [data, hiddenTypes, highlight],
+  );
+  const bundled = useMemo(
+    () => bundleLinks(links, placement, collapsed, visibleStatuses, highlight?.linkIds),
+    [links, placement, collapsed, visibleStatuses, highlight],
+  );
+  const internalRef = useRef(bundled.internal);
+  internalRef.current = bundled.internal;
+  useEffect(() => {
+    setNodes((prev) => applyGroupView(prev, view, bundled.internal));
+  }, [view, bundled]);
+
+  const hitIds = useMemo(
+    () =>
+      new Set(
+        search.trim()
+          ? nodes
+              .filter((n) => n.type === 'entity' && (n as EntityFlowNode).data.searchHit)
+              .map((n) => n.id)
+          : [],
+      ),
+    [nodes, search],
+  );
+  const prevBundles = useRef<BundleFlowEdge[]>([]);
+  const bundleEdges = useMemo(() => {
+    const next = applyBundleView(prevBundles.current, bundled.bundles, view, {
+      nodeIds: hitIds,
+      zones: searchZones,
+    });
+    prevBundles.current = next;
+    return next;
+  }, [bundled, view, hitIds, searchZones]);
+  const displayEdges: DisplayFlowEdge[] = useMemo(
+    () => (bundleEdges.length ? [...edges, ...bundleEdges] : edges),
+    [edges, bundleEdges],
+  );
+
+  const expandZonesFor = useCallback(
+    (zones: Iterable<string>) => updateCollapsed((cur) => expandZones(cur, zones)),
+    [updateCollapsed],
+  );
 
   // Detail fetch.
   useEffect(() => {
@@ -339,8 +512,9 @@ function WallPage() {
             setSaveState('Pin not saved: ' + (e instanceof Error ? e.message : String(e))),
           );
       },
+      toggleZone: (zoneKey: string) => updateCollapsed((cur) => toggleZoneIn(cur, zoneKey)),
     }),
-    [],
+    [updateCollapsed],
   );
 
   // ---- React Flow handlers (stable) ---------------------------------------------------------
@@ -349,26 +523,42 @@ function WallPage() {
     (changes: NodeChange<WallFlowNode>[]) => setNodes((nds) => applyNodeChanges(changes, nds)),
     [],
   );
+  // Bundle edges are derived, not stored: changes to them (none expected; they are not
+  // selectable) are dropped here.
   const onEdgesChange = useCallback(
-    (changes: EdgeChange<WallFlowEdge>[]) => setEdges((eds) => applyEdgeChanges(changes, eds)),
+    (changes: EdgeChange<DisplayFlowEdge>[]) =>
+      setEdges((eds) => applyEdgeChanges(changes as EdgeChange<WallFlowEdge>[], eds)),
     [],
   );
   const onNodeDragStop = useCallback(
     (_: unknown, _node: WallFlowNode, dragged: WallFlowNode[]) => {
-      queueSave(
-        dragged
-          .filter((n) => n.type === 'entity')
-          .map((n) => ({ id: n.id, x: Math.round(n.position.x), y: Math.round(n.position.y) })),
-      );
+      // Only real cards are persisted; group cards and zone headers are never sent to the API.
+      queueSave(positionsToSave(dragged));
     },
     [queueSave],
   );
-  const onNodeClick = useCallback((_: unknown, node: WallFlowNode) => {
-    if (node.type === 'entity') setSelection({ kind: 'node', id: node.id });
-  }, []);
-  const onEdgeClick = useCallback((_: unknown, edge: WallFlowEdge) => {
-    setSelection({ kind: 'link', id: edge.id });
-  }, []);
+  const onNodeClick = useCallback(
+    (_: unknown, node: WallFlowNode) => {
+      if (node.type === 'entity') setSelection({ kind: 'node', id: node.id });
+      else if (node.type === 'zoneGroup') expandZonesFor([(node as GroupFlowNode).data.zoneKey]);
+    },
+    [expandZonesFor],
+  );
+  const onEdgeClick = useCallback(
+    (_: unknown, edge: DisplayFlowEdge) => {
+      if (edge.type === 'bundle') {
+        // A bundled edge expands the collapsed zone(s) at its ends.
+        expandZonesFor(
+          [zoneOfGroupId(edge.source), zoneOfGroupId(edge.target)].filter(
+            (z): z is string => z !== null,
+          ),
+        );
+        return;
+      }
+      setSelection({ kind: 'link', id: edge.id });
+    },
+    [expandZonesFor],
+  );
   const onPaneClick = useCallback(() => setSelection(null), []);
 
   const focusNodes = useCallback(
@@ -384,27 +574,37 @@ function WallPage() {
     [rf],
   );
 
+  /** Select from the panels: expands the zone(s) holding the node or link ends, then zooms. */
   const selectEntity = useCallback(
     (kind: 'node' | 'link', id: string) => {
       setSelection({ kind, id });
-      if (kind === 'node') focusNodes([id]);
+      if (!data) return;
+      expandZonesFor(zonesForSelection({ kind, id }, data.payload.edges, zoneOfNode));
+      if (kind === 'node') afterRender(() => focusNodes([id]));
       else {
-        const e = data?.payload.edges.find((x) => x.id === id);
-        if (e) focusNodes([e.source, e.target]);
+        const e = data.payload.edges.find((x) => x.id === id);
+        if (e) afterRender(() => focusNodes([e.source, e.target]));
       }
     },
-    [data, focusNodes],
+    [data, focusNodes, expandZonesFor, zoneOfNode],
   );
 
+  /**
+   * Select a contradiction: expands every zone holding what it concerns (a normal, saved
+   * expansion) so an unresolved contradiction is never hidden in a group card, then zooms.
+   */
   const selectContradiction = useCallback(
     (id: string | null) => {
       setHighlightId(id);
       setPanelOpen(true);
       if (!id || !data) return;
       const c = data.contradictions.contradictions.find((x) => x.id === id);
-      if (c) focusNodes([...highlightForContradiction(c, data.payload.edges).nodeIds]);
+      if (!c) return;
+      const h = highlightForContradiction(c, data.payload.edges);
+      expandZonesFor(zonesForContradiction(h, zoneOfNode));
+      afterRender(() => focusNodes([...h.nodeIds]));
     },
-    [data, focusNodes],
+    [data, focusNodes, expandZonesFor, zoneOfNode],
   );
 
   // ---- edits --------------------------------------------------------------------------------
@@ -467,22 +667,42 @@ function WallPage() {
     () => (data ? findVictimFocus(data.payload, { visibleStatuses }) : null),
     [data, visibleStatuses],
   );
+  /** Focus victim: expands the zones holding the victim and the focus neighbours, then zooms. */
   const focusVictim = useCallback(() => {
-    void fitFocus(victimFocus, nodesRef.current, 400);
-  }, [fitFocus, victimFocus]);
+    if (!victimFocus) return void rf.fitView({ ...FIT_ALL, duration: 400 });
+    const ids = readableFocus(victimFocus, nodesRef.current);
+    expandZonesFor(zonesHolding(ids, zoneOfNode));
+    afterRender(
+      () => void rf.fitView({ nodes: ids.map((id) => ({ id })), ...VICTIM_FOCUS, duration: 400 }),
+    );
+  }, [rf, readableFocus, victimFocus, expandZonesFor, zoneOfNode]);
+
+  const presentZones = useMemo(() => new Set(zoneOfNode.values()), [zoneOfNode]);
+  const collapseAll = useCallback(() => {
+    updateCollapsed(() => new Set(ZONE_KEYS.filter((k) => presentZones.has(k))));
+    afterRender(() => void rf.fitView({ ...FIT_ALL, duration: 300 }));
+  }, [updateCollapsed, presentZones, rf]);
+  const expandAll = useCallback(() => {
+    updateCollapsed((cur) => (cur.size === 0 ? cur : new Set()));
+    afterRender(() => void rf.fitView({ ...FIT_ALL, duration: 300 }));
+  }, [updateCollapsed, rf]);
 
   const relayout = useCallback(() => {
     if (!data) return;
     const layout = computeLayout(data.payload);
     const moved: { id: string; x: number; y: number }[] = [];
     setNodes((prev) =>
-      prev.map((n) => {
-        if (n.type !== 'entity' || (n as EntityFlowNode).data.pinned) return n;
-        const p = layout.positions.get(n.id);
-        if (!p) return n;
-        moved.push({ id: n.id, x: Math.round(p.x), y: Math.round(p.y) });
-        return { ...n, position: p };
-      }),
+      applyGroupView(
+        prev.map((n) => {
+          if (n.type !== 'entity' || (n as EntityFlowNode).data.pinned) return n;
+          const p = layout.positions.get(n.id);
+          if (!p) return n;
+          moved.push({ id: n.id, x: Math.round(p.x), y: Math.round(p.y) });
+          return { ...n, position: p };
+        }),
+        viewRef.current,
+        internalRef.current,
+      ),
     );
     queueMicrotask(() => {
       queueSave(moved);
@@ -504,9 +724,11 @@ function WallPage() {
   const visibleCount = useMemo(
     () => ({
       nodes: nodes.filter((n) => n.type === 'entity' && !n.hidden).length,
+      groups: nodes.filter((n) => n.type === 'zoneGroup' && !n.hidden).length,
       edges: edges.filter((e) => !e.hidden).length,
+      bundles: bundleEdges.length,
     }),
-    [nodes, edges],
+    [nodes, edges, bundleEdges],
   );
   const unresolvedCount =
     data?.contradictions.contradictions.filter((c) => c.state === 'unresolved').length ?? 0;
@@ -566,7 +788,10 @@ function WallPage() {
             aria-label="Search"
             onChange={(e) => setSearchInput(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') focusNodes(searchHits);
+              if (e.key !== 'Enter') return;
+              // Enter keeps the zones opened for the hits open after the search is cleared.
+              expandZonesFor(searchZones);
+              afterRender(() => focusNodes(searchHits));
             }}
           />
           {search && <span className="crw-small">{searchHits.length} hits</span>}
@@ -630,6 +855,24 @@ function WallPage() {
         })}
         <span className="crw-spacer" />
         <span className="crw-view-actions">
+          <button
+            type="button"
+            className="crw-btn crw-btn-small"
+            onClick={collapseAll}
+            disabled={!data}
+            title="Collapse every type zone into one group card (saved in this browser only)"
+          >
+            Collapse all
+          </button>
+          <button
+            type="button"
+            className="crw-btn crw-btn-small"
+            onClick={expandAll}
+            disabled={!data || savedCollapsed.size === 0}
+            title="Expand every type zone"
+          >
+            Expand all
+          </button>
           <button
             type="button"
             className="crw-btn crw-btn-small"
@@ -700,7 +943,7 @@ function WallPage() {
           <CardActionsContext.Provider value={cardActions}>
             <ReactFlow
               nodes={nodes}
-              edges={edges}
+              edges={displayEdges}
               nodeTypes={nodeTypes}
               edgeTypes={edgeTypes}
               onNodesChange={onNodesChange}
@@ -725,7 +968,9 @@ function WallPage() {
                 nodeColor={(n) =>
                   n.type === 'entity'
                     ? typeStyle((n as EntityFlowNode).data.entity.type).color
-                    : 'transparent'
+                    : n.type === 'zoneGroup'
+                      ? typeStyle((n as GroupFlowNode).data.types[0] ?? 'fallback').color
+                      : 'transparent'
                 }
                 nodeStrokeWidth={0}
                 maskColor="rgba(241,245,249,0.7)"
@@ -734,6 +979,13 @@ function WallPage() {
                 <i className="crw-badge crw-badge-unresolved">contested</i> unresolved{' '}
                 <i className="crw-badge crw-badge-narrowed">contested</i> narrowed ·{' '}
                 {visibleCount.nodes} cards · {visibleCount.edges} links shown
+                {visibleCount.groups
+                  ? ' · ' +
+                    visibleCount.groups +
+                    ' collapsed zones · ' +
+                    visibleCount.bundles +
+                    ' bundled edges'
+                  : ''}
                 {highlightId ? ' · highlighting ' + highlightId : ''}
                 {saveState ? ' · ' + saveState : ''}
               </Panel>

@@ -347,6 +347,159 @@ button {
   pointer-events: none !important;
 }
 
+/* ---- collapsible zones (ADR-019) ---- */
+.crw-zone-toggle {
+  all: unset;
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.crw-zone-toggle:hover {
+  color: #475569;
+  background: rgba(203, 213, 225, 0.35);
+}
+.crw-zone-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.crw-zone-toggle:disabled {
+  cursor: default;
+}
+.crw-zone-caret {
+  font-size: 16px;
+  width: 14px;
+}
+.crw-zone-count {
+  font-weight: 500;
+  font-size: 16px;
+}
+.crw-zone-note {
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0 6px;
+}
+.crw-zone.is-collapsed {
+  border-bottom-style: dashed;
+}
+.crw-card.crw-group {
+  width: 300px;
+  height: 150px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 8px 10px 8px 9px;
+  cursor: pointer;
+  background: linear-gradient(#fff, #f8fafc);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.08),
+    3px 3px 0 -1px #fff,
+    3px 3px 0 0 #cbd5e1,
+    6px 6px 0 -1px #fff,
+    6px 6px 0 0 #e2e8f0;
+}
+.crw-card.crw-group.is-highlighted {
+  box-shadow:
+    0 0 0 3px #f59e0b,
+    0 4px 12px rgba(245, 158, 11, 0.35);
+}
+.crw-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.crw-group-title {
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.crw-group-count {
+  font-size: 18px;
+  color: #0f172a;
+}
+.crw-group-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 13px;
+  color: #334155;
+}
+.crw-group-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.crw-group-status .crw-node-status {
+  margin-left: 0;
+}
+.crw-group-line {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.crw-group-split {
+  font-weight: 500;
+  margin-left: 4px;
+}
+.crw-group-split::before {
+  content: '(';
+}
+.crw-group-split::after {
+  content: ')';
+}
+.crw-group-contested {
+  font-weight: 700;
+}
+.crw-group-contested.s-unresolved {
+  color: var(--red);
+}
+.crw-group-contested.s-narrowed {
+  color: #b45309;
+}
+.crw-group-hits {
+  color: var(--accent);
+}
+.crw-group .crw-badge {
+  right: auto;
+  left: 14px;
+}
+.crw-group-expand {
+  margin-left: auto;
+  flex: none;
+  white-space: nowrap;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  border-radius: 5px;
+  font-size: 12px;
+  padding: 2px 8px;
+  cursor: pointer;
+  color: #334155;
+}
+.crw-group-expand:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.crw-group-expand:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.react-flow__edge-bundle {
+  cursor: pointer;
+}
+
 /* ---- legend & status bar ---- */
 .crw-status-bar {
   display: flex;
@@ -781,4 +934,8 @@ button {
   margin: 1px 0 0 10px;
   color: #334155;
   font-style: italic;
+}
+.crw-group .crw-badge {
+  font-size: 11px;
+  top: -10px;
 }
