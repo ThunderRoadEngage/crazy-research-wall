@@ -29,6 +29,7 @@ function fakeWall(overrides: Partial<WallService> = {}): WallService {
     getLinkDetail: async () => null,
     editNodeCard: fail,
     changeLinkStatus: fail,
+    changeNodeStatus: fail,
     ...overrides,
   };
 }
@@ -141,6 +142,7 @@ describe('write routes require an explicit actor', () => {
       { method: 'PATCH', url: '/cases/atadero-1999/nodes/P001/layout', body: { x: 1, y: 2 } },
       { method: 'PATCH', url: '/cases/atadero-1999/nodes/P001', body: { label: 'x' } },
       { method: 'POST', url: '/cases/atadero-1999/links/R001/status', body: { to: 'confirmed' } },
+      { method: 'POST', url: '/cases/atadero-1999/nodes/P001/status', body: { to: 'confirmed' } },
     ];
 
   it.each(writes)('$method $url without actor is a 400', async ({ method, url, body }) => {
@@ -330,6 +332,144 @@ describe('link status (no auto-confirm)', () => {
     });
     expect(res.statusCode).toBe(400);
     expect(res.json()).toHaveProperty('code');
+  });
+});
+
+describe('reason required for rejected and disputed (ADR-018 §2)', () => {
+  const routes = [
+    { kind: 'link', url: '/cases/atadero-1999/links/R001/status', fn: 'changeLinkStatus' },
+    { kind: 'node', url: '/cases/atadero-1999/nodes/P001/status', fn: 'changeNodeStatus' },
+  ] as const;
+
+  for (const r of routes) {
+    it.each(['rejected', 'disputed'])(
+      r.kind + ': %s without a reason (missing, null, blank) is a 400 before the service',
+      async (to) => {
+        const svc = vi.fn();
+        const a = app(fakeWall({ [r.fn]: svc }));
+        for (const reason of [undefined, null, '', '   \n ']) {
+          const res = await a.inject({
+            method: 'POST',
+            url: r.url,
+            payload: { actor: 'mystic', to, ...(reason === undefined ? {} : { reason }) },
+          });
+          expect(res.statusCode).toBe(400);
+          expect(res.json()).toMatchObject({
+            code: 'VALIDATION_FAILED',
+            details: { issues: [{ path: 'reason' }] },
+          });
+        }
+        expect(svc).not.toHaveBeenCalled();
+      },
+    );
+
+    it(r.kind + ': a reason over 1000 characters is a 400', async () => {
+      const res = await app().inject({
+        method: 'POST',
+        url: r.url,
+        payload: { actor: 'mystic', to: 'rejected', reason: 'x'.repeat(1001) },
+      });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it(r.kind + ': passes a trimmed reason through; confirm may omit it', async () => {
+      const svc = vi.fn(async () => ({}) as never);
+      const a = app(fakeWall({ [r.fn]: svc }));
+      const rej = await a.inject({
+        method: 'POST',
+        url: r.url,
+        payload: { actor: 'mystic', to: 'disputed', reason: '  EV012 says otherwise  ' },
+      });
+      expect(rej.statusCode).toBe(200);
+      expect(svc).toHaveBeenLastCalledWith(
+        expect.objectContaining({ to: 'disputed', reason: 'EV012 says otherwise' }),
+      );
+      const ok = await a.inject({
+        method: 'POST',
+        url: r.url,
+        payload: { actor: 'm', to: 'confirmed' },
+      });
+      expect(ok.statusCode).toBe(200);
+      expect(svc).toHaveBeenLastCalledWith(
+        expect.objectContaining({ to: 'confirmed', reason: null }),
+      );
+    });
+  }
+});
+
+describe('node status (human-only entity review, ADR-018)', () => {
+  const url = '/cases/atadero-1999/nodes/P001/status';
+
+  it('sends a human actor to changeNodeStatus', async () => {
+    const changeNodeStatus = vi.fn(async () => ({}) as never);
+    const res = await app(fakeWall({ changeNodeStatus })).inject({
+      method: 'POST',
+      url,
+      payload: { actor: 'mystic', to: 'confirmed', expectedFrom: 'suggested', reason: 'EV001' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(changeNodeStatus).toHaveBeenCalledWith({
+      caseId: 'atadero-1999',
+      id: 'P001',
+      to: 'confirmed',
+      actor: { kind: 'human', id: 'mystic' },
+      expectedFrom: 'suggested',
+      reason: 'EV001',
+    });
+  });
+
+  it.each(['ai', 'analytics'])(
+    'refuses %s actors with 403 before the query layer, even with a reason or no reason',
+    async (actorKind) => {
+      const changeNodeStatus = vi.fn();
+      const a = app(fakeWall({ changeNodeStatus }));
+      for (const payload of [
+        { actor: 'model-x', actorKind, to: 'confirmed' },
+        { actor: 'model-x', actorKind, to: 'rejected' },
+        { actor: 'model-x', actorKind, to: 'disputed', reason: 'model says so' },
+      ]) {
+        const res = await a.inject({ method: 'POST', url, payload });
+        expect(res.statusCode).toBe(403);
+        expect(res.json()).toMatchObject({ code: 'HUMAN_ACTOR_REQUIRED' });
+      }
+      expect(changeNodeStatus).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects unknown statuses, extra fields and seed edits', async () => {
+    const a = app();
+    for (const payload of [
+      { actor: 'm', to: 'approved' },
+      { actor: 'm', to: 'confirmed', seedStatus: 'confirmed' },
+      { actor: 'm', to: 'confirmed', label: 'x' },
+    ]) {
+      expect((await a.inject({ method: 'POST', url, payload })).statusCode).toBe(400);
+    }
+  });
+
+  it.each([
+    ['INVALID_TRANSITION', 409],
+    ['NO_OP_TRANSITION', 409],
+    ['STALE_STATUS', 409],
+    ['HUMAN_ACTOR_REQUIRED', 403],
+    ['NOT_FOUND', 404],
+  ] as const)('maps %s from the status machine to %i', async (code, status) => {
+    const res = await app(
+      fakeWall({ changeNodeStatus: () => Promise.reject(new QueryError(code, 'nope')) }),
+    ).inject({ method: 'POST', url, payload: { actor: 'm', to: 'confirmed' } });
+    expect(res.statusCode).toBe(status);
+    expect(res.json()).toMatchObject({ code, message: 'nope' });
+  });
+
+  it('unknown case is a 404 and never calls the service', async () => {
+    const changeNodeStatus = vi.fn();
+    const res = await app(fakeWall({ changeNodeStatus })).inject({
+      method: 'POST',
+      url: '/cases/other-case/nodes/P001/status',
+      payload: { actor: 'm', to: 'confirmed' },
+    });
+    expect(res.statusCode).toBe(404);
+    expect(changeNodeStatus).not.toHaveBeenCalled();
   });
 });
 

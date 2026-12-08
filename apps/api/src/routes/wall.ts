@@ -5,7 +5,9 @@ import {
   EntityId,
   LINK_STATUSES,
   LinkStatus,
+  ReviewReason,
   WallPosition,
+  reasonRule,
 } from '@crw/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -74,19 +76,50 @@ const EditCardBody = z
     message: 'nothing to update: give label and/or notes',
   });
 
-const LinkStatusBody = z
+/**
+ * Body for a review status change on a link or an entity (ADR-017 §5, ADR-018). `reason` is
+ * trimmed and must be non-empty for `rejected` and `disputed` (max 1000 characters).
+ */
+const StatusBody = z
   .object({
     actor: ActorName,
     /**
      * Who is acting. Defaults to `human`. AI and analytics callers must say so and are refused:
-     * only a human changes a link's status (no auto-confirm; `rejected` is human-only).
+     * only a human changes a review status (no auto-confirm; `rejected` is human-only).
      */
     actorKind: ActorKind.default('human'),
     to: LinkStatus,
     expectedFrom: LinkStatus.optional(),
-    reason: z.string().max(2000).nullable().optional(),
+    reason: ReviewReason,
   })
-  .strict();
+  .strict()
+  .superRefine(reasonRule);
+
+/** Fail early on a non-human actor; the query layer enforces the same rule again. */
+function requireHuman(actorKind: string, noun: 'link' | 'entity'): void {
+  if (actorKind !== 'human') {
+    throw new HttpError(
+      403,
+      'HUMAN_ACTOR_REQUIRED',
+      'Only a human actor may change ' +
+        (noun === 'link' ? 'a link' : 'an entity') +
+        ' status (no auto-confirm)',
+      { actorKind },
+    );
+  }
+}
+
+/**
+ * Parse a status body, refusing ai / analytics before the reason or transition is looked at, so
+ * a non-human caller always gets 403 rather than a validation hint.
+ */
+function parseStatusBody(raw: unknown, noun: 'link' | 'entity'): z.output<typeof StatusBody> {
+  const kind = ActorKind.safeParse((raw as { actorKind?: unknown } | null)?.actorKind);
+  if (kind.success) requireHuman(kind.data, noun);
+  const body = parseOr400(StatusBody, raw, 'body');
+  requireHuman(body.actorKind, noun);
+  return body;
+}
 
 export function registerWallRoutes(app: FastifyInstance, wall: WallService): void {
   async function requireCase(caseId: string) {
@@ -179,16 +212,7 @@ export function registerWallRoutes(app: FastifyInstance, wall: WallService): voi
 
   app.post('/cases/:caseId/links/:linkId/status', async (req) => {
     const { caseId, linkId } = parseOr400(LinkParams, req.params, 'path parameters');
-    const body = parseOr400(LinkStatusBody, req.body, 'body');
-    // Fail early; changeLinkStatus enforces the same rule again inside its transaction.
-    if (body.actorKind !== 'human') {
-      throw new HttpError(
-        403,
-        'HUMAN_ACTOR_REQUIRED',
-        'Only a human actor may change a link status (no auto-confirm)',
-        { actorKind: body.actorKind },
-      );
-    }
+    const body = parseStatusBody(req.body, 'link');
     await requireCase(caseId);
     return wall.changeLinkStatus({
       caseId,
@@ -196,7 +220,22 @@ export function registerWallRoutes(app: FastifyInstance, wall: WallService): voi
       to: body.to,
       actor: { kind: 'human', id: body.actor },
       expectedFrom: body.expectedFrom,
-      reason: body.reason ?? null,
+      reason: body.reason,
+    });
+  });
+
+  /** Entity review (ADR-018): same status machine, reason rule and audit as links. */
+  app.post('/cases/:caseId/nodes/:nodeId/status', async (req) => {
+    const { caseId, nodeId } = parseOr400(NodeParams, req.params, 'path parameters');
+    const body = parseStatusBody(req.body, 'entity');
+    await requireCase(caseId);
+    return wall.changeNodeStatus({
+      caseId,
+      id: nodeId,
+      to: body.to,
+      actor: { kind: 'human', id: body.actor },
+      expectedFrom: body.expectedFrom,
+      reason: body.reason,
     });
   });
 }

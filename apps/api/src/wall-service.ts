@@ -1,5 +1,6 @@
 import {
   changeLinkStatus,
+  changeNodeStatus,
   editNodeCard,
   getCase,
   getGraph,
@@ -13,10 +14,12 @@ import {
   type Db,
   type LinkStatusChangeResult,
   type NodeCardEditResult,
+  type NodeStatusChangeResult,
 } from '@crw/cypher';
 import type {
   Case,
   ChangeLinkStatusInput,
+  ChangeNodeStatusInput,
   Contradiction,
   EditNodeCardInput,
   EvidenceSummary,
@@ -44,6 +47,7 @@ export interface WallService {
   getLinkDetail(caseId: string, id: string): Promise<LinkDetail | null>;
   editNodeCard(input: EditNodeCardInput): Promise<NodeCardEditResult>;
   changeLinkStatus(input: ChangeLinkStatusInput): Promise<LinkStatusChangeResult>;
+  changeNodeStatus(input: ChangeNodeStatusInput): Promise<NodeStatusChangeResult>;
 }
 
 export function createWallService(db: Db): WallService {
@@ -59,5 +63,6 @@ export function createWallService(db: Db): WallService {
     getLinkDetail: (caseId, id) => getLinkDetail(db, { caseId, id }),
     editNodeCard: (input) => editNodeCard(db, input),
     changeLinkStatus: (input) => changeLinkStatus(db, input),
+    changeNodeStatus: (input) => changeNodeStatus(db, input),
   };
 }

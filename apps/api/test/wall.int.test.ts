@@ -1,4 +1,10 @@
-import { QueryError, changeLinkStatus, createRelationship, type Db } from '@crw/cypher';
+import {
+  QueryError,
+  changeLinkStatus,
+  changeNodeStatus,
+  createRelationship,
+  type Db,
+} from '@crw/cypher';
 import { findRepoRoot, loadSeedInputs, runImport, type SignOffResolution } from '@crw/importer';
 import type {
   Contradiction,
@@ -232,6 +238,8 @@ describe.skipIf(!db)('wall API (Neo4j)', () => {
         id: second!.id,
         to: 'rejected',
         actor: { kind: 'analytics', id: 'run-1' },
+        // ADR-018 §2: with a reason, so the human-actor rule is what refuses it.
+        reason: 'analytics run',
       }),
     ).rejects.toMatchObject({ code: 'HUMAN_ACTOR_REQUIRED' } satisfies Partial<QueryError>);
     const still = await get<LinkDetail>('/cases/' + caseA + '/links/' + second!.id);
@@ -375,6 +383,164 @@ describe.skipIf(!db)('wall API (Neo4j)', () => {
     expect(g.nodes.find((x) => x.id === 'L002')?.label).toBe('Edited again');
   });
 
+  it('refuses a link reject or dispute without a reason (400) and stores the reason when given', async () => {
+    const g = await get<GraphPayload>('/cases/' + caseA + '/graph?statuses=suggested');
+    // edges[0] is the link the earlier test refused for ai / analytics; take the next one.
+    const id = g.edges[1]?.id as string;
+    expect(id).toBeTruthy();
+    const url = '/cases/' + caseA + '/links/' + id + '/status';
+    for (const to of ['rejected', 'disputed']) {
+      for (const payload of [
+        { actor: 'int-test-human', to },
+        { actor: 'int-test-human', to, reason: '   ' },
+      ]) {
+        const res = await app.inject({ method: 'POST', url, payload });
+        expect(res.statusCode, res.body).toBe(400);
+        expect(res.json()).toMatchObject({ details: { issues: [{ path: 'reason' }] } });
+      }
+    }
+    expect((await get<LinkDetail>('/cases/' + caseA + '/links/' + id)).audit).toEqual([]);
+    const ok = await app.inject({
+      method: 'POST',
+      url,
+      payload: { actor: 'int-test-human', to: 'disputed', reason: '  EV012 places him elsewhere ' },
+    });
+    expect(ok.statusCode, ok.body).toBe(200);
+    const d = await get<LinkDetail>('/cases/' + caseA + '/links/' + id);
+    expect(d.link.status).toBe('disputed');
+    expect(d.audit[0]).toMatchObject({
+      action: 'link.status_change',
+      from: 'suggested',
+      to: 'disputed',
+      reason: 'EV012 places him elsewhere',
+    });
+  });
+
+  it('confirms an entity by a human with an audit event in the same transaction; seed fields untouched', async () => {
+    const before = await get<NodeDetail>('/cases/' + caseA + '/nodes/P002');
+    expect(before.node.status).toBe('suggested');
+    expect(before.audit).toEqual([]);
+    const seedProps = await scalar(
+      "MATCH (n:Node {caseId: $caseId, id: 'P002'}) RETURN [k IN keys(n) WHERE k STARTS WITH 'seed' OR k IN ['statusRule', 'notes', 'label', 'importSource'] | [k, toString(n[k])]]",
+      { caseId: caseA },
+    );
+    const url = '/cases/' + caseA + '/nodes/P002/status';
+    const res = await app.inject({
+      method: 'POST',
+      url,
+      payload: { actor: 'int-test-human', to: 'confirmed', expectedFrom: 'suggested' },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toMatchObject({
+      node: { id: 'P002', status: 'confirmed' },
+      audit: {
+        action: 'node.status_change',
+        targetKind: 'Node',
+        targetId: 'P002',
+        actorKind: 'human',
+        actorId: 'int-test-human',
+        from: 'suggested',
+        to: 'confirmed',
+        reason: null,
+      },
+    });
+    const after = await get<NodeDetail>('/cases/' + caseA + '/nodes/P002');
+    expect(after.node.status).toBe('confirmed');
+    expect(after.node.seed).toEqual(before.node.seed);
+    expect(after.node.seedNotes).toBe(before.node.seedNotes);
+    expect(after.node.label).toBe(before.node.label);
+    expect(after.node.updatedBy).toBe('int-test-human');
+    expect(after.audit).toHaveLength(1);
+    expect(after.audit[0]).toMatchObject({ action: 'node.status_change', to: 'confirmed' });
+    expect(
+      await scalar(
+        "MATCH (n:Node {caseId: $caseId, id: 'P002'}) RETURN [k IN keys(n) WHERE k STARTS WITH 'seed' OR k IN ['statusRule', 'notes', 'label', 'importSource'] | [k, toString(n[k])]]",
+        { caseId: caseA },
+      ),
+    ).toEqual(seedProps);
+    // The status and its audit event commit together: the audit's `at` equals the node's updatedAt.
+    expect(
+      await scalar(
+        "MATCH (n:Node {caseId: $caseId, id: 'P002'})-[:HAS_AUDIT_EVENT {caseId: $caseId}]->(ev:AuditEvent {caseId: $caseId, action: 'node.status_change'}) RETURN ev.at = n.updatedAt",
+        { caseId: caseA },
+      ),
+    ).toBe(true);
+    // The wall payload carries the new entity status.
+    const g = await get<GraphPayload>('/cases/' + caseA + '/graph');
+    expect(g.nodes.find((x) => x.id === 'P002')?.status).toBe('confirmed');
+  });
+
+  it('entity reject / dispute needs a reason; ai / analytics get 403; rejected is terminal (409)', async () => {
+    const url = (id: string) => '/cases/' + caseA + '/nodes/' + id + '/status';
+    for (const to of ['rejected', 'disputed']) {
+      const res = await app.inject({
+        method: 'POST',
+        url: url('L003'),
+        payload: { actor: 'int-test-human', to },
+      });
+      expect(res.statusCode, res.body).toBe(400);
+      expect(res.json()).toMatchObject({
+        code: 'VALIDATION_FAILED',
+        details: { issues: [{ path: 'reason' }] },
+      });
+    }
+    for (const actorKind of ['ai', 'analytics']) {
+      for (const to of ['confirmed', 'rejected']) {
+        const res = await app.inject({
+          method: 'POST',
+          url: url('L003'),
+          payload: { actor: 'model-x', actorKind, to, reason: 'model' },
+        });
+        expect(res.statusCode).toBe(403);
+        expect(res.json()).toMatchObject({ code: 'HUMAN_ACTOR_REQUIRED' });
+      }
+    }
+    // Defence in depth: the query layer refuses on its own.
+    await expect(
+      changeNodeStatus(db as Db, {
+        caseId: caseA,
+        id: 'L003',
+        to: 'confirmed',
+        actor: { kind: 'ai', id: 'model-x' },
+      }),
+    ).rejects.toMatchObject({ code: 'HUMAN_ACTOR_REQUIRED' } satisfies Partial<QueryError>);
+    expect((await get<NodeDetail>('/cases/' + caseA + '/nodes/L003')).audit).toEqual([]);
+
+    const dispute = await app.inject({
+      method: 'POST',
+      url: url('L003'),
+      payload: { actor: 'int-test-human', to: 'disputed', reason: 'location name differs in D002' },
+    });
+    expect(dispute.statusCode, dispute.body).toBe(200);
+    const reject = await app.inject({
+      method: 'POST',
+      url: url('L003'),
+      payload: { actor: 'int-test-human', to: 'rejected', reason: 'duplicate of L001' },
+    });
+    expect(reject.statusCode, reject.body).toBe(200);
+    const d = await get<NodeDetail>('/cases/' + caseA + '/nodes/L003');
+    expect(d.node.status).toBe('rejected');
+    expect(d.audit.map((a) => [a.from, a.to, a.reason])).toEqual([
+      ['disputed', 'rejected', 'duplicate of L001'],
+      ['suggested', 'disputed', 'location name differs in D002'],
+    ]);
+    for (const to of ['confirmed', 'disputed', 'suggested']) {
+      const revive = await app.inject({
+        method: 'POST',
+        url: url('L003'),
+        payload: { actor: 'int-test-human', to, reason: 'revive' },
+      });
+      expect(revive.statusCode).toBe(409);
+      expect(revive.json()).toMatchObject({ code: 'INVALID_TRANSITION' });
+    }
+    const unknown = await app.inject({
+      method: 'POST',
+      url: url('NOPE9'),
+      payload: { actor: 'int-test-human', to: 'confirmed' },
+    });
+    expect(unknown.statusCode).toBe(404);
+  });
+
   it('keeps cases isolated: edits, layout and status changes in one case never show in another', async () => {
     const a = await get<GraphPayload>('/cases/' + caseA + '/graph');
     const b = await get<GraphPayload>('/cases/' + caseB + '/graph');
@@ -393,9 +559,19 @@ describe.skipIf(!db)('wall API (Neo4j)', () => {
     const missStatus = await app.inject({
       method: 'POST',
       url: '/cases/' + caseB + '/links/' + aiId + '/status',
-      payload: { actor: 'int-test-human', to: 'disputed' },
+      payload: { actor: 'int-test-human', to: 'disputed', reason: 'isolation check' },
     });
     expect(missStatus.statusCode).toBe(404);
+    // Entity reviews in case A do not show in case B.
+    expect(b.nodes.find((x) => x.id === 'P002')?.status).toBe('suggested');
+    expect(b.nodes.find((x) => x.id === 'L003')?.status).toBe('suggested');
+    expect((await get<NodeDetail>('/cases/' + caseB + '/nodes/P002')).audit).toEqual([]);
+    const missNode = await app.inject({
+      method: 'POST',
+      url: '/cases/no-such-case-zz/nodes/P002/status',
+      payload: { actor: 'int-test-human', to: 'confirmed' },
+    });
+    expect(missNode.statusCode).toBe(404);
     const unknownCase = await app.inject({ method: 'GET', url: '/cases/no-such-case-zz/graph' });
     expect(unknownCase.statusCode).toBe(404);
   });
