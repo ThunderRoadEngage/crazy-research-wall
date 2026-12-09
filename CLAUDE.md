@@ -36,7 +36,7 @@ Canonical Cypher will live in `packages/cypher/migrations/`. Property names here
 
 ### Decided design (see `docs/DECISIONS.md`)
 
-`docs/DECISIONS.md` (ADR-001 to ADR-019; ADR-015 is Proposed) is binding. `docs/seed-mapping/` holds the seed-to-schema mapping (`seed-mapping.md` with example Cypher, plus `rel-type-map.csv`, `contradiction-pairs.csv`, `contradiction-topics.csv`, `evidence-locators.csv`). In summary:
+`docs/DECISIONS.md` (ADR-001 to ADR-019, all Accepted) is binding. `docs/seed-mapping/` holds the seed-to-schema mapping (`seed-mapping.md` with example Cypher, plus `rel-type-map.csv`, `contradiction-pairs.csv`, `contradiction-topics.csv`, `evidence-locators.csv`). In summary:
 
 - **Relationship evidence (ADR-001):** reified assertions, `(:Node)-[:LINK_FROM]->(:Assertion)-[:LINK_TO]->(:Node)` with `(:Assertion)-[:SUPPORTED_BY]->(:Evidence)`. `RELATED_TO` is kept as a synced copy with the same `id` for display and analytics; write both in one transaction. Entity-level support is `(:Node)-[:SUPPORTED_BY]->(:Evidence)`.
 - **Status (ADR-002):** seed `speculative` maps to `suggested`; seed `confirmed` imports as `confirmed` only with Mystic's recorded sign-off (the importer refuses otherwise). Keep the original as `seedStatus`; re-imports never overwrite status, confidence or evidence and report drift instead.
