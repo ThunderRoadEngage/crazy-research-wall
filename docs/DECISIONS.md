@@ -309,7 +309,7 @@ Seed-fix items, rechecked against the frozen seed (not ADRs):
 
 ## ADR-015: Neo4j 5.26 Community as the supported baseline (no Enterprise-only features)
 
-- **Status:** Proposed
+- **Status:** Accepted (Mystic, 2026-12-08)
 - **Date:** 2026-12-04 (America/Chicago)
 - **Decider:** Mystic
 - **Context:** `docker/docker-compose.yml` pins `neo4j:5.26-community` (the Neo4j 5 LTS line) with the GDS Community plugin. CLAUDE.md asks for GDS Community algorithms and no Enterprise-only features unless a decision says so, but no ADR fixed the database edition. Several schema features are Enterprise-only: property existence constraints, node and relationship key constraints, and property type constraints. seed-mapping.md (v1 §3, edition note) already assumed required properties would be enforced outside the database.
